@@ -1,56 +1,69 @@
 generator client {
   provider = "prisma-client-js"
+  // "native" for local dev; rhel-openssl-3.0.x for AWS Lambda (Node 22, Amazon Linux 2023).
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
+  // Direct (non-pooled) connection used only by Prisma CLI commands such as
+  // `prisma migrate deploy`. With Neon, DATABASE_URL is the "-pooler" host and
+  // DIRECT_URL is the same URL without "-pooler". Locally both are the same.
+  directUrl = env("DIRECT_URL")
 }
 
 // Users and Authentication
 model User {
-  id            String     @id @default(uuid())
-  email         String     @unique
-  passwordHash  String
-  name          String
-  role          Role       @default(USER)
-  plan          Plan       @default(FREE)
-  
+  id           String  @id @default(uuid())
+  email        String  @unique
+  // Null for accounts created through Google sign-in (no local password).
+  passwordHash String?
+  // Google account id ("sub" claim). Set on first Google sign-in.
+  googleId     String? @unique
+  name         String
+  role         Role    @default(USER)
+  plan         Plan    @default(FREE)
+
   // Stripe Integration
-  stripeCustomerId     String?  @unique
-  stripeSubscriptionId String?  @unique
+  stripeCustomerId     String?       @unique
+  stripeSubscriptionId String?       @unique
   subscription         Subscription?
 
   // Billing cycle (lazy applied; will be replaced by Stripe subscription dates)
-  currentPeriodStart      DateTime  @default(now())
-  currentPeriodEnd        DateTime  @default(now())
-  monthlyUsage            Int       @default(0)
+  currentPeriodStart DateTime @default(now())
+  currentPeriodEnd   DateTime @default(now())
+  monthlyUsage       Int      @default(0)
 
   // Scheduled plan change (downgrades take effect at currentPeriodEnd)
-  scheduledPlan           Plan?
-  scheduledPlanChangeAt   DateTime?
+  scheduledPlan         Plan?
+  scheduledPlanChangeAt DateTime?
+
+  // Sequential per-user counter for Document.documentNumber (never reused, even after deletes)
+  nextDocumentNumber Int @default(1)
 
   documents      Document[]
+  documentDraft  DocumentDraft?
   folders        Folder[]
   clients        Client[]
   services       Service[]
   companyProfile CompanyProfile?
   planEvents     PlanEvent[]
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 }
 
 model Subscription {
-  id                 String   @id @default(uuid())
-  userId             String   @unique
-  user               User     @relation(fields: [userId], references: [id])
-  status             String   // active, trialing, past_due, canceled
-  priceId            String   // ID do preço no Stripe
-  billingCycle       String?  // monthly, quarterly, yearly
-  currentPeriodEnd   DateTime
-  cancelAtPeriodEnd  Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id])
+  status            String // active, trialing, past_due, canceled
+  priceId           String // ID do preço no Stripe
+  billingCycle      String? // monthly, quarterly, yearly
+  currentPeriodEnd  DateTime
+  cancelAtPeriodEnd Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }
 
 model CompanyProfile {
@@ -70,24 +83,47 @@ model CompanyProfile {
 
 // Documents and Content
 model Document {
-  id          String   @id @default(uuid())
-  title       String
-  content     Json     // Flexible JSON structure for Rich Text / Dynamic Data
-  status      Status   @default(DRAFT)
-  version     Int      @default(1)
-  isDeleted   Boolean  @default(false) // Soft Delete
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  folderId    String?
-  folder      Folder?  @relation(fields: [folderId], references: [id])
+  id        String  @id @default(uuid())
+  title     String
+  content   Json // Flexible JSON structure for Rich Text / Dynamic Data
+  status    Status  @default(DRAFT)
+  version   Int     @default(1)
+  isDeleted Boolean @default(false) // Soft Delete
 
-  templateId  String?
-  template    Template? @relation(fields: [templateId], references: [id])
+  // Sequential, per-user document number (assigned once at creation, from
+  // User.nextDocumentNumber). Never reassigned or reused after a delete.
+  documentNumber Int
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  // Client this document was generated for. Mirrors content.clientId as a real,
+  // indexed column so per-client history doesn't have to scan the JSON. Nulled
+  // (not cascaded) when the client is deleted: the document keeps its snapshot.
+  clientId String?
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  folderId String?
+  folder   Folder? @relation(fields: [folderId], references: [id])
+
+  templateId String?
+  template   Template? @relation(fields: [templateId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, documentNumber])
+  @@index([userId, clientId])
+}
+
+// In-progress Generator wizard state (one per user). Kept out of Document on
+// purpose: a draft must not consume a document number or the monthly quota,
+// and must never show up in lists/reports. Deleted when the document is saved.
+model DocumentDraft {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   Json
+  updatedAt DateTime @updatedAt
 }
 
 enum Role {
@@ -122,38 +158,40 @@ model Template {
   id          String     @id @default(uuid())
   name        String
   description String
-  structure   Json       // Pre-defined JSON structure
+  structure   Json // Pre-defined JSON structure
   category    String
   documents   Document[]
 }
 
 model Client {
-  id        String   @id @default(uuid())
-  name      String
-  type      String   // PF or PJ
-  document  String   // CPF or CNPJ
-  phone     String
-  address   String
-  email     String?
-  
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  
+  id       String  @id @default(uuid())
+  name     String
+  type     String // PF or PJ
+  document String // CPF or CNPJ
+  phone    String
+  address  String
+  email    String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  documents Document[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 model Service {
-  id                      String   @id @default(uuid())
+  id                      String @id @default(uuid())
   name                    String
   default_price           Float
   default_warranty_months Int
-  
-  userId                  String
-  user                    User     @relation(fields: [userId], references: [id])
-  
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // Stripe Integration / Idempotency
@@ -165,14 +203,21 @@ model StripeEvent {
 
 // Audit log for plan changes (upgrade, downgrade, cancellation, admin override)
 model PlanEvent {
-  id         String   @id @default(uuid())
-  userId     String
-  user       User     @relation(fields: [userId], references: [id])
-  fromPlan   String
-  toPlan     String
-  eventType  String   // upgrade | downgrade | cancel | admin_change
-  actorId    String?  // null = system/stripe, userId = self, adminId = admin override
-  metadata   Json?    // e.g. { billingCycle, scheduledAt, stripeSubscriptionId }
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  fromPlan  String
+  toPlan    String
+  eventType String // upgrade | downgrade | cancel | admin_change
+  actorId   String? // null = system/stripe, userId = self, adminId = admin override
+  metadata  Json? // e.g. { billingCycle, scheduledAt, stripeSubscriptionId }
+  createdAt DateTime @default(now())
 }
 
+// Fixed-window counters for rate limiting (login/register). Lives in Postgres
+// because the API runs on Lambda, where in-memory counters are per-instance.
+model RateLimit {
+  key       String   @id // e.g. "login:ip:1.2.3.4"
+  count     Int
+  expiresAt DateTime
+}

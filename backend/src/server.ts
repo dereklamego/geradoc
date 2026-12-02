@@ -7,7 +7,7 @@ async function start() {
 
     try {
         await app.listen({ port, host: '0.0.0.0' });
-        console.log(`🚀 GeraDoc API running on http://localhost:${port}`);
+        console.log(`🚀 MestreDocs API running on http://localhost:${port}`);
         console.log(`📚 Swagger docs at http://localhost:${port}/docs`);
     } catch (err) {
         app.log.error(err);
