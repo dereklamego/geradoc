@@ -42,6 +42,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useClients, useCreateClient, useUpdateClient, useDeleteClient } from '@/hooks/use-api';
 import { IClient } from '@/types';
+import { clientDocumentError } from '@/lib/br-document';
 
 const Clients = () => {
     const { data: clients = [], isLoading } = useClients();
@@ -55,7 +56,7 @@ const Clients = () => {
     const [clientToDelete, setClientToDelete] = useState<string | null>(null);
 
     const navigate = useNavigate();
-    const { register, handleSubmit, reset, setValue, control } = useForm<Omit<IClient, 'id'>>({
+    const { register, handleSubmit, reset, setValue, control, getValues, formState: { errors } } = useForm<Omit<IClient, 'id'>>({
         defaultValues: {
             type: 'PF'
         }
@@ -75,8 +76,9 @@ const Clients = () => {
                 toast.success('Cliente cadastrado!');
             }
             closeDialog();
-        } catch (error) {
-            toast.error('Erro ao salvar cliente');
+        } catch (error: any) {
+            // The backend re-validates (e.g. "CPF inválido."): show its message.
+            toast.error(error?.message || 'Erro ao salvar cliente');
         }
     };
 
@@ -159,7 +161,25 @@ const Clients = () => {
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="document">CPF/CNPJ</Label>
-                                    <Input id="document" {...register('document')} />
+                                    <Input
+                                        id="document"
+                                        aria-invalid={!!errors.document}
+                                        className={errors.document ? 'border-red-500 focus-visible:ring-red-500' : undefined}
+                                        {...register('document', {
+                                            // Optional, but when filled it must be a real
+                                            // CPF (PF) or CNPJ (PJ) — check digits included.
+                                            // Skipped when editing a client whose document
+                                            // wasn't touched (saved before this rule).
+                                            validate: (value) => {
+                                                const type = getValues('type');
+                                                if (editingClient && value === editingClient.document && type === editingClient.type) return true;
+                                                return clientDocumentError(type, value) ?? true;
+                                            },
+                                        })}
+                                    />
+                                    {errors.document && (
+                                        <p className="text-xs text-red-600">{errors.document.message}</p>
+                                    )}
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="phone">Telefone</Label>
@@ -187,7 +207,7 @@ const Clients = () => {
             <div className="rounded-md border bg-white overflow-hidden shadow-sm">
                 <Table>
                     <TableHeader>
-                        <TableRow className="bg-slate-50">
+                        <TableRow className="bg-muted/60">
                             <TableHead>Nome</TableHead>
                             <TableHead>Tipo</TableHead>
                             <TableHead>Telefone</TableHead>

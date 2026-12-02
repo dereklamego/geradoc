@@ -1,33 +1,33 @@
 import { motion } from "framer-motion";
-import { TrendingUp, Users, FileCheck, Clock } from "lucide-react";
+import { FileCheck, ListChecks, Gift, Layers } from "lucide-react";
 
 const stats = [
   {
     icon: FileCheck,
-    value: "50.000+",
-    label: "Contratos Gerados",
-    description: "Profissionais confiam no GeraDoc",
+    value: "3",
+    label: "Tipos de documento",
+    description: "Orçamento, Ordem de Serviço e Recibo",
     color: "primary",
   },
   {
-    icon: Users,
-    value: "12.000+",
-    label: "Usuários Ativos",
-    description: "Em todo o Brasil",
+    icon: ListChecks,
+    value: "4",
+    label: "Passos",
+    description: "Cliente, tipo, serviços e PDF",
     color: "secondary",
   },
   {
-    icon: TrendingUp,
-    value: "98%",
-    label: "Taxa de Satisfação",
-    description: "Clientes recomendam",
+    icon: Gift,
+    value: "2",
+    label: "Documentos grátis por mês",
+    description: "No plano gratuito, com marca d'água",
     color: "accent",
   },
   {
-    icon: Clock,
-    value: "5 min",
-    label: "Tempo Médio",
-    description: "Para criar um contrato",
+    icon: Layers,
+    value: "3",
+    label: "Planos",
+    description: "Gratuito, Profissional e Empresarial",
     color: "primary",
   },
 ];
@@ -63,7 +63,7 @@ export function Statistics() {
             viewport={{ once: true }}
             className="text-3xl md:text-4xl font-display text-background mb-6"
           >
-            Números que comprovam nossa eficiência
+            O MestreDocs em poucos números
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -72,7 +72,7 @@ export function Statistics() {
             transition={{ delay: 0.1 }}
             className="text-lg text-background/70 font-body"
           >
-            Milhares de profissionais já transformaram a forma como gerenciam seus contratos
+            Só os números que descrevem o produto
           </motion.p>
         </div>
 

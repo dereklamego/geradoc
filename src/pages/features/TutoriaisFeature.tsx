@@ -1,36 +1,39 @@
-import React from 'react';
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
-import { CTA } from "@/components/sections/CTA";
-import { motion } from "framer-motion";
+import { PageShell, Block, Steps } from "@/components/site/PageShell";
 
-const TutoriaisFeature = () => {
-    return (
-        <div className="min-h-screen bg-background">
-            <Header />
-            <main className="pt-24 md:pt-32">
-                <section className="container mx-auto px-4 py-16 md:py-24 text-center">
-                    <motion.h1
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="text-4xl md:text-6xl font-display font-bold mb-6"
-                    >
-                        Nossos <span className="text-primary">Tutoriais</span>
-                    </motion.h1>
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                        className="text-xl text-muted-foreground max-w-3xl mx-auto mb-10"
-                    >
-                        Aprenda a extrair o máximo do GeraDoc com guias passo a passo.
-                    </motion.p>
-                </section>
-                <CTA />
-            </main>
-            <Footer />
-        </div>
-    );
-};
+const passos = [
+  {
+    title: "Preencha o perfil da empresa",
+    text: "Informe nome, CPF/CNPJ, telefone, endereço e cor da marca. Nos planos pagos, envie também a logo.",
+  },
+  {
+    title: "Cadastre clientes e serviços",
+    text: "Cadastre os clientes e monte o catálogo de serviços, com preço padrão e, se quiser, meses de garantia padrão.",
+  },
+  {
+    title: "Abra o gerador e escolha o cliente",
+    text: "O gerador começa pelo cliente. O documento fica ligado a ele e aparece no histórico dele.",
+  },
+  { title: "Escolha o tipo de documento", text: "Orçamento, ordem de serviço ou recibo." },
+  {
+    title: "Adicione os serviços",
+    text: "Puxe itens do catálogo e ajuste quantidade e preço. O total é somado automaticamente e o rascunho é salvo enquanto você preenche.",
+  },
+  {
+    title: "Baixe o PDF",
+    text: "O documento recebe um número sequencial e fica guardado no histórico, de onde pode ser baixado de novo.",
+  },
+];
+
+const TutoriaisFeature = () => (
+  <PageShell
+    title="Passo a passo"
+    intro="Como gerar um documento no MestreDocs, do cadastro ao PDF. Por enquanto o guia é este texto: não há vídeos."
+    tone="green"
+  >
+    <Block title="Do cadastro ao PDF">
+      <Steps items={passos} />
+    </Block>
+  </PageShell>
+);
 
 export default TutoriaisFeature;

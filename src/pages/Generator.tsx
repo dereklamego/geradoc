@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { isFreePlan, remainingDocumentsOf } from '@/lib/plans';
 import { useUser, useAuthActions } from '@/store/useAppStore';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,15 @@ import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
 import DocumentPDF from '@/components/documents/DocumentPDF';
 import { useClients, useCreateDocument, useServices } from '@/hooks/use-api';
 import { IClient, IServiceItem, IService } from '@/types';
+import { api, type GeneratorDraft } from '@/lib/api';
+
+const DOC_TYPES = ['Orçamento', 'OS', 'Recibo'] as const;
+type DocType = (typeof DOC_TYPES)[number];
+
+// How long to wait after the last change before autosaving the draft.
+const AUTOSAVE_DELAY_MS = 1000;
+
+type DraftStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 const Generator = () => {
   const navigate = useNavigate();
@@ -49,9 +59,128 @@ const Generator = () => {
 
   const [step, setStep] = useState(1);
   const [selectedClient, setSelectedClient] = useState<IClient | null>(null);
-  const [docType, setDocType] = useState<'Orçamento' | 'OS' | 'Recibo'>('Orçamento');
+  // ?tipo=Recibo (vindo dos atalhos do Início) já abre com o tipo escolhido.
+  // Um rascunho restaurado continua tendo prioridade.
+  const [searchParams] = useSearchParams();
+  const tipoParam = searchParams.get('tipo') as DocType | null;
+  const [docType, setDocType] = useState<DocType>(
+    tipoParam && DOC_TYPES.includes(tipoParam) ? tipoParam : 'Orçamento',
+  );
   const [selectedServices, setSelectedServices] = useState<IServiceItem[]>([]);
   const [isClientPopoverOpen, setIsClientPopoverOpen] = useState(false);
+
+  // --- Draft autosave ---
+  // The wizard state is saved on the server as a draft (not a document: no
+  // number, doesn't count against the monthly limit), so closing the tab or
+  // switching devices mid-wizard doesn't lose the work. Saving the document
+  // (or "Descartar") removes the draft.
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>('idle');
+  const [draftSavedAt, setDraftSavedAt] = useState<Date | null>(null);
+  const lastSavedRef = useRef<string | null>(null); // serialized draft as last sent
+  const pendingRef = useRef<GeneratorDraft | null>(null); // changed, not sent yet
+  const inFlightRef = useRef<Promise<unknown> | null>(null);
+  const finishingRef = useRef(false); // true while/after "Finalizar e Salvar"
+
+  // Restore the draft (if any) when the wizard opens.
+  useEffect(() => {
+    let cancelled = false;
+    api.documents
+      .getDraft()
+      .then(({ draft }) => {
+        const content = draft?.content;
+        if (cancelled || !content?.client) return;
+
+        const services = Array.isArray(content.services) ? content.services : [];
+        const restored: GeneratorDraft = {
+          client: content.client,
+          docType: DOC_TYPES.includes(content.docType) ? content.docType : 'Orçamento',
+          services,
+          step: Math.min(4, Math.max(1, Math.floor(Number(content.step)) || 1)),
+        };
+        setSelectedClient(restored.client);
+        setDocType(restored.docType);
+        setSelectedServices(restored.services);
+        setStep(restored.step);
+        lastSavedRef.current = JSON.stringify(restored);
+        setDraftSavedAt(new Date(draft.updatedAt));
+        setDraftStatus('saved');
+        toast.info('Rascunho restaurado. Continue de onde parou.');
+      })
+      .catch(() => {
+        // No draft / offline: just start an empty wizard.
+      })
+      .finally(() => {
+        if (!cancelled) setDraftLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sendDraft = useCallback((draft: GeneratorDraft) => {
+    pendingRef.current = null;
+    const serialized = JSON.stringify(draft);
+    setDraftStatus('saving');
+    const request = api.documents
+      .saveDraft(draft)
+      .then(({ updatedAt }) => {
+        lastSavedRef.current = serialized;
+        setDraftSavedAt(new Date(updatedAt));
+        setDraftStatus('saved');
+      })
+      .catch(() => setDraftStatus('error'))
+      .finally(() => {
+        if (inFlightRef.current === request) inFlightRef.current = null;
+      });
+    inFlightRef.current = request;
+  }, []);
+
+  // Autosave, debounced, whenever the wizard state changes. Nothing is saved
+  // before a client is chosen — until then there is nothing worth keeping.
+  useEffect(() => {
+    if (!draftLoaded || !selectedClient || finishingRef.current) return;
+
+    const draft: GeneratorDraft = { step, docType, client: selectedClient, services: selectedServices };
+    if (JSON.stringify(draft) === lastSavedRef.current) return;
+
+    pendingRef.current = draft;
+    const timer = setTimeout(() => {
+      if (!finishingRef.current) sendDraft(draft);
+    }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [draftLoaded, step, docType, selectedClient, selectedServices, sendDraft]);
+
+  // Leaving the page inside the debounce window: send the last change now.
+  useEffect(() => {
+    return () => {
+      if (pendingRef.current && !finishingRef.current) {
+        api.documents.saveDraft(pendingRef.current).catch(() => undefined);
+      }
+    };
+  }, []);
+
+  const resetWizard = () => {
+    pendingRef.current = null;
+    lastSavedRef.current = null;
+    setStep(1);
+    setSelectedClient(null);
+    setDocType('Orçamento');
+    setSelectedServices([]);
+    setDraftStatus('idle');
+    setDraftSavedAt(null);
+  };
+
+  const discardDraft = async () => {
+    resetWizard();
+    try {
+      await inFlightRef.current;
+      await api.documents.deleteDraft();
+      toast.success('Rascunho descartado.');
+    } catch {
+      toast.error('Não foi possível descartar o rascunho.');
+    }
+  };
 
   // Stepper logic
   const nextStep = () => {
@@ -61,10 +190,8 @@ const Generator = () => {
 
   const totalValue = selectedServices.reduce((acc, curr) => acc + curr.price * curr.quantity, 0);
 
-  // Remaining free documents this month. Prefer the backend-provided limit,
-  // falling back to 2 (the FREE plan default) when billing isn't loaded yet.
-  const monthlyLimit = user?.billing?.monthlyLimit ?? 2;
-  const remainingDocs = Math.max(0, monthlyLimit - (user?.monthlyUsage || 0));
+  // Documentos restantes no mês (null = ilimitado, ex.: Empresarial).
+  const remainingDocs = remainingDocumentsOf(user);
 
   const addService = (service: IService) => {
     setSelectedServices(prev => {
@@ -89,6 +216,13 @@ const Generator = () => {
   const handleFinish = async () => {
     if (!selectedClient) return;
 
+    // Stop autosaving and let any in-flight save land first: the backend
+    // deletes the draft when the document is created, and a late save would
+    // otherwise bring it back.
+    finishingRef.current = true;
+    pendingRef.current = null;
+    await inFlightRef.current;
+
     try {
       await createDocument.mutateAsync({
         type: docType,
@@ -105,11 +239,11 @@ const Generator = () => {
       await fetchMe();
 
       toast.success('Documento salvo e registrado com sucesso!');
-      setStep(1);
-      setSelectedClient(null);
-      setSelectedServices([]);
+      resetWizard();
       navigate('/app/documentos');
     } catch (error: any) {
+      // Not saved: keep the wizard (and its draft) and resume autosaving.
+      finishingRef.current = false;
       toast.error(error.message || 'Erro ao salvar documento');
     }
   };
@@ -123,7 +257,7 @@ const Generator = () => {
             <div className={cn(
               "h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm border-2 transition-all",
               step === i ? "bg-primary text-white border-primary" :
-                step > i ? "bg-primary/20 text-primary border-primary/20" : "bg-white text-muted-foreground border-slate-200"
+                step > i ? "bg-primary/20 text-primary border-primary/20" : "bg-white text-muted-foreground border-border"
             )}>
               {step > i ? <Check className="h-5 w-5" /> : i}
             </div>
@@ -134,24 +268,47 @@ const Generator = () => {
         ))}
       </div>
 
-      {user?.plan === 'free' && (
-        <div className="mb-6 mx-4 p-4 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between animate-in fade-in slide-in-from-top-4 duration-500">
+      {selectedClient && draftStatus !== 'idle' && (
+        <div className="mx-4 -mt-4 flex items-center justify-between gap-4 text-xs text-muted-foreground" aria-live="polite">
+          <span className="flex items-center gap-1.5">
+            {draftStatus === 'saving' && <><Loader2 className="h-3 w-3 animate-spin" /> Salvando rascunho…</>}
+            {draftStatus === 'saved' && draftSavedAt && (
+              <><Check className="h-3 w-3 text-primary" /> Rascunho salvo às {draftSavedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>
+            )}
+            {draftStatus === 'error' && (
+              <span className="text-amber-600">Não foi possível salvar o rascunho. Tentaremos de novo na próxima alteração.</span>
+            )}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={discardDraft}
+            disabled={createDocument.isPending}
+          >
+            Descartar rascunho
+          </Button>
+        </div>
+      )}
+
+      {isFreePlan(user) && remainingDocs !== null && (
+        <div className="mb-6 mx-4 p-4 bg-muted border border-border rounded-xl flex items-center justify-between animate-in fade-in slide-in-from-top-4 duration-500">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-full bg-blue-500 flex items-center justify-center text-white">
+            <div className="h-8 w-8 rounded-full bg-primary flex items-center justify-center text-white">
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-blue-900">Você está no Plano Gratuito</p>
-              <p className="text-xs text-blue-700">Você ainda pode criar <span className="font-bold">{remainingDocs} {remainingDocs === 1 ? 'documento' : 'documentos'}</span> este mês.</p>
+              <p className="text-sm font-semibold text-foreground">Você está no Plano Gratuito</p>
+              <p className="text-xs text-primary">Você ainda pode criar <span className="font-bold">{remainingDocs} {remainingDocs === 1 ? 'documento' : 'documentos'}</span> este mês.</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" className="bg-white border-blue-200 text-blue-600 hover:bg-blue-50 hover:text-blue-700 h-8 text-xs font-bold" onClick={() => navigate('/app/assinatura')}>
+          <Button variant="outline" size="sm" className="bg-white border-border text-primary hover:bg-muted hover:text-primary h-8 text-xs font-bold" onClick={() => navigate('/app/assinatura')}>
             Escolher Plano
           </Button>
         </div>
       )}
 
-      <Card className="shadow-lg border-primary/5">
+      <Card>
         <CardHeader>
           <CardTitle>
             {step === 1 && "Selecione o Cliente"}
@@ -208,7 +365,7 @@ const Generator = () => {
               </Popover>
 
               {selectedClient && (
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 animate-in fade-in slide-in-from-top-2">
+                <div className="p-4 bg-muted/60 rounded-lg border border-border animate-in fade-in slide-in-from-top-2">
                   <p className="font-semibold text-primary">{selectedClient.name}</p>
                   <p className="text-sm text-muted-foreground">{selectedClient.document}</p>
                   <p className="text-sm text-muted-foreground">{selectedClient.phone}</p>
@@ -220,20 +377,22 @@ const Generator = () => {
           {/* Step 2: Document Type */}
           {step === 2 && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {['Orçamento', 'OS', 'Recibo'].map((type) => (
-                <div
+              {DOC_TYPES.map((type) => (
+                <button
+                  type="button"
                   key={type}
-                  onClick={() => setDocType(type as any)}
+                  onClick={() => setDocType(type)}
+                  aria-pressed={docType === type}
                   className={cn(
-                    "cursor-pointer p-6 rounded-xl border-2 transition-all flex flex-col items-center gap-4 text-center",
-                    docType === type ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-slate-100 hover:border-primary/30"
+                    "p-6 rounded-lg border-2 transition-[background-color,border-color,transform] active:scale-[0.99] flex flex-col items-center gap-4 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                    docType === type ? "border-primary bg-primary/5" : "border-border hover:border-primary/40 hover:bg-accent/50"
                   )}
                 >
-                  <div className={cn("p-4 rounded-full", docType === type ? "bg-primary text-white" : "bg-slate-100")}>
+                  <div className={cn("p-4 rounded-full transition-colors", docType === type ? "bg-primary text-white" : "bg-muted")}>
                     <FileText className="h-8 w-8" />
                   </div>
-                  <span className="font-bold">{type === 'OS' ? 'Ordem de Serviço' : type}</span>
-                </div>
+                  <span className="text-lg font-bold">{type === 'OS' ? 'Ordem de serviço' : type}</span>
+                </button>
               ))}
             </div>
           )}
@@ -257,7 +416,7 @@ const Generator = () => {
                 {selectedServices.length > 0 ? (
                   <div className="border rounded-lg overflow-hidden">
                     <table className="w-full text-sm">
-                      <thead className="bg-slate-50">
+                      <thead className="bg-muted/60">
                         <tr>
                           <th className="text-left p-3">Descrição</th>
                           <th className="text-center p-3">Qtd</th>
@@ -285,7 +444,7 @@ const Generator = () => {
                           </tr>
                         ))}
                       </tbody>
-                      <tfoot className="bg-slate-50 font-bold">
+                      <tfoot className="bg-muted/60 font-bold">
                         <tr>
                           <td colSpan={2} className="p-3 text-right">TOTAL</td>
                           <td className="p-3 text-right text-primary">R$ {totalValue.toFixed(2)}</td>
@@ -306,7 +465,7 @@ const Generator = () => {
           {/* Step 4: Preview and Finish */}
           {step === 4 && (
             <div className="space-y-4 h-[600px] flex flex-col">
-              <div className="bg-slate-100 rounded-lg flex-1 overflow-hidden border">
+              <div className="bg-muted rounded-lg flex-1 overflow-hidden border">
                 <PDFViewer width="100%" height="100%" showToolbar={false} className="border-none">
                   <DocumentPDF
                     plan={user?.plan}
@@ -314,7 +473,7 @@ const Generator = () => {
                       name: user?.company_name || 'Minha Empresa',
                       document: user?.document || '00.000.000/0001-00',
                       phone: user?.phone || '(11) 9999-9999',
-                      address: 'Rua Principal, 123 - Cidade/UF',
+                      address: user?.address || 'Rua Principal, 123 - Cidade/UF',
                       logoUrl: user?.logoUrl
                     }}
                     client={{
@@ -340,7 +499,7 @@ const Generator = () => {
                         name: user?.company_name || 'Minha Empresa',
                         document: user?.document || '00.000.000/0001-00',
                         phone: user?.phone || '(11) 9999-9999',
-                        address: 'Rua Principal, 123 - Cidade/UF',
+                        address: user?.address || 'Rua Principal, 123 - Cidade/UF',
                         logoUrl: user?.logoUrl
                       }}
                       client={{

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" role="img" aria-labelledby="md-c2-icon-mono-light-t md-c2-icon-mono-light-d">
+  <title id="md-c2-icon-mono-light-t">Logo MestreDocs — conceito 2 (Documento verificado), só ícone</title>
+  <desc id="md-c2-icon-mono-light-d">Ícone: documento em traço azul-marinho com um selo verde de verificação</desc>
+<g transform="translate(6 6) scale(1)">
+  <defs><mask id="md-c2-icon-mono-light-m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><circle cx="72" cy="74" r="25" fill="#000"/></mask>
+  <mask id="md-c2-icon-mono-light-c" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><path d="M61 74.5L69 82.5L84 66" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
+  <g mask="url(#md-c2-icon-mono-light-m)" fill="none" stroke="#ffffff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 6H56L80 30V88Q80 94 74 94H18Q12 94 12 88V12Q12 6 18 6Z"/>
+    <path d="M56 6V30H80"/>
+    <path d="M28 46H58M28 62H48"/>
+  </g>
+  <circle fill="#ffffff" mask="url(#md-c2-icon-mono-light-c)" cx="72" cy="74" r="19"/></g>
+</svg>

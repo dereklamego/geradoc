@@ -35,6 +35,7 @@ const INITIAL_CLIENTS: IClient[] = [
 const INITIAL_DOCUMENTS: IDocument[] = [
     {
         id: 'DOC-001',
+        documentNumber: 1,
         type: 'Orçamento',
         clientId: 'cli-1',
         clientName: 'Carlos Oliveira',
@@ -46,6 +47,7 @@ const INITIAL_DOCUMENTS: IDocument[] = [
     },
     {
         id: 'DOC-002',
+        documentNumber: 2,
         type: 'OS',
         clientId: 'cli-2',
         clientName: 'Logística Express Ltda',
@@ -64,7 +66,7 @@ const MOCK_USERS: IUser[] = [
         email: 'admin@geradoc.com',
         role: 'admin',
         plan: 'profissional',
-        company_name: 'GeraDoc Admin Inc',
+        company_name: 'MestreDocs Admin Inc',
         brandColor: '#2563eb',
         monthlyUsage: 45,
     },

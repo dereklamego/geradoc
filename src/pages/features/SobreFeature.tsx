@@ -1,36 +1,26 @@
-import React from 'react';
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
-import { CTA } from "@/components/sections/CTA";
-import { motion } from "framer-motion";
+import { PageShell, Block, FactList } from "@/components/site/PageShell";
 
-const SobreFeature = () => {
-    return (
-        <div className="min-h-screen bg-background">
-            <Header />
-            <main className="pt-24 md:pt-32">
-                <section className="container mx-auto px-4 py-16 md:py-24 text-center">
-                    <motion.h1
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="text-4xl md:text-6xl font-display font-bold mb-6"
-                    >
-                        Sobre <span className="text-primary">Nós</span>
-                    </motion.h1>
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                        className="text-xl text-muted-foreground max-w-3xl mx-auto mb-10"
-                    >
-                        Conheça a história e a missão por trás do GeraDoc.
-                    </motion.p>
-                </section>
-                <CTA />
-            </main>
-            <Footer />
-        </div>
-    );
-};
+const SobreFeature = () => (
+  <PageShell
+    title="Sobre o MestreDocs"
+    intro="O MestreDocs é um serviço online brasileiro para prestadores de serviço autônomos e pequenas empresas gerarem orçamento, ordem de serviço e recibo em PDF, com os dados e a marca da própria empresa."
+    tone="blue"
+  >
+    <Block title="O que é e o que não é">
+      <FactList
+        items={[
+          {
+            title: "O que o MestreDocs é",
+            text: "Um gerador de documentos comerciais com cadastro de clientes, catálogo de serviços e histórico do que foi gerado.",
+          },
+          {
+            title: "O que o MestreDocs não é",
+            text: "Não é emissor de nota fiscal, não gera contratos, não faz assinatura eletrônica e não é um sistema de gestão completo.",
+          },
+        ]}
+      />
+    </Block>
+  </PageShell>
+);
 
 export default SobreFeature;

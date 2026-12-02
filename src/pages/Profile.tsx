@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { canUseCustomLogo } from '@/lib/plans';
 import { useUser, useAuthActions } from '@/store/useAppStore';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,12 +10,12 @@ import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { compressToBase64 } from '@/lib/image';
 import { SubscriptionStatusCard } from '@/components/subscription/SubscriptionStatusCard';
+import { isValidCpfOrCnpj } from '@/lib/br-document';
 
 const Profile = () => {
     const user = useUser();
     const { updateProfile } = useAuthActions();
 
-    console.log('[Profile render] user.logoUrl present:', !!user?.logoUrl, 'length:', user?.logoUrl?.length);
     const [formData, setFormData] = useState({
         name: user?.name || '',
         email: user?.email || '',
@@ -27,29 +28,27 @@ const Profile = () => {
     const [logoPreview, setLogoPreview] = useState<string | null>(user?.logoUrl || null);
     const [isLoading, setIsLoading] = useState(false);
     const [isLogoLoading, setIsLogoLoading] = useState(false);
+    const [documentError, setDocumentError] = useState<string | null>(null);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { id, value } = e.target;
         setFormData((prev) => ({ ...prev, [id]: value }));
+        if (id === 'document') setDocumentError(null);
     };
 
     const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        console.log('[Profile.handleLogoChange] file selected:', file.name, file.size);
         setIsLogoLoading(true);
         try {
             const base64 = await compressToBase64(file);
-            console.log('[Profile.handleLogoChange] compressed base64 length:', base64.length);
             setLogoPreview(base64);
 
             const response = await api.profile.updateLogo(base64);
-            console.log('[Profile.handleLogoChange] backend response:', response);
             updateProfile({ logoUrl: response.logoUrl });
             toast.success('Logo atualizada com sucesso!');
         } catch (err: any) {
-            console.error('[Profile.handleLogoChange] error:', err);
             toast.error(err?.message || 'Erro ao enviar logo.');
         } finally {
             setIsLogoLoading(false);
@@ -59,10 +58,17 @@ const Profile = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        console.log('[Profile.handleSubmit] CALLED, formData:', formData);
+
+        // CPF/CNPJ is optional, but when filled it must have valid check
+        // digits. Not re-checked if unchanged (saved before this rule).
+        const document = formData.document.trim();
+        if (document && document !== (user?.document ?? '') && !isValidCpfOrCnpj(document)) {
+            setDocumentError('CPF ou CNPJ inválido. Confira os dígitos.');
+            return;
+        }
+
         setIsLoading(true);
         try {
-            console.log('[Profile.handleSubmit] calling api.profile.update');
             const result = await api.profile.update({
                 name: formData.name,
                 document: formData.document,
@@ -70,7 +76,6 @@ const Profile = () => {
                 address: formData.address,
                 brandColor: formData.brandColor,
             });
-            console.log('[Profile.handleSubmit] backend result:', result);
             updateProfile({
                 name: formData.name,
                 company_name: formData.company_name,
@@ -80,20 +85,19 @@ const Profile = () => {
                 brandColor: formData.brandColor,
             });
             toast.success('Perfil atualizado com sucesso!');
-        } catch (err) {
-            console.error('[Profile.handleSubmit] ERROR:', err);
-            toast.error('Erro ao atualizar perfil.');
+        } catch (err: any) {
+            toast.error(err?.message || 'Erro ao atualizar perfil.');
         } finally {
             setIsLoading(false);
         }
     };
 
-    const isPaid = user?.plan && user.plan !== 'free';
+    const isPaid = canUseCustomLogo(user);
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             <div>
-                <h2 className="text-3xl font-bold tracking-tight">Meu Perfil</h2>
+                <h2 className="sr-only">Meu Perfil</h2>
                 <p className="text-muted-foreground mt-1">Gerencie os dados que aparecerão em seus documentos.</p>
             </div>
 
@@ -103,7 +107,7 @@ const Profile = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
                     <Card className="border-none shadow-sm overflow-hidden">
-                        <CardHeader className="bg-slate-50/50 border-b">
+                        <CardHeader className="bg-muted/60 border-b">
                             <CardTitle className="text-lg">Dados da Empresa</CardTitle>
                             <CardDescription>
                                 Estas informações serão exibidas no cabeçalho dos seus documentos gerados.
@@ -128,7 +132,12 @@ const Profile = () => {
                                             placeholder="00.000.000/0001-00"
                                             value={formData.document}
                                             onChange={handleChange}
+                                            aria-invalid={!!documentError}
+                                            className={documentError ? 'border-red-500 focus-visible:ring-red-500' : undefined}
                                         />
+                                        {documentError && (
+                                            <p className="text-xs text-red-600">{documentError}</p>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="phone">Telefone de Contato</Label>
@@ -165,7 +174,7 @@ const Profile = () => {
                                             onChange={handleChange}
                                         />
                                     </div>
-                                    <div className="space-y-3 p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                    <div className="space-y-3 p-4 bg-muted/60 rounded-xl border border-border">
                                         <div className="flex items-center justify-between">
                                             <Label htmlFor="brandColor" className="font-bold">Cor da Marca</Label>
                                             <div
@@ -189,18 +198,17 @@ const Profile = () => {
                                                 onChange={(e) => setFormData(prev => ({ ...prev, brandColor: e.target.value }))}
                                             />
                                         </div>
-                                        <p className="text-[10px] text-muted-foreground italic">
+                                        <p className="text-xs text-muted-foreground italic">
                                             Esta cor será usada nos títulos e destaques dos seus PDFs.
                                         </p>
                                     </div>
                                 </div>
                             </CardContent>
-                            <CardFooter className="bg-slate-50/50 border-t mt-6 py-4">
+                            <CardFooter className="bg-muted/60 border-t mt-6 py-4">
                                 <Button
                                     type="submit"
                                     disabled={isLoading}
                                     className="min-w-[150px]"
-                                    onClick={() => console.log('[Profile] Salvar Alterações button clicked')}
                                 >
                                     {isLoading ? 'Salvando...' : 'Salvar Alterações'}
                                 </Button>
@@ -217,7 +225,7 @@ const Profile = () => {
                         </CardHeader>
                         <CardContent className="flex flex-col items-center gap-6">
                             <div className="relative group">
-                                <div className="w-32 h-32 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center overflow-hidden bg-slate-50 relative">
+                                <div className="w-32 h-32 rounded-xl border-2 border-dashed border-border flex items-center justify-center overflow-hidden bg-muted/60 relative">
                                     {isLogoLoading ? (
                                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
                                     ) : logoPreview ? (
@@ -238,20 +246,20 @@ const Profile = () => {
                                     htmlFor={isPaid ? "logo" : ""}
                                     className={cn(
                                         "absolute inset-0 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-xs font-bold rounded-xl",
-                                        isPaid ? "bg-black/40" : "bg-slate-900/60 cursor-not-allowed"
+                                        isPaid ? "bg-black/40" : "bg-muted-foreground/60 cursor-not-allowed"
                                     )}
-                                    onClick={() => !isPaid && toast.info('Assine o Plano Pro para enviar sua logo!')}
+                                    onClick={() => !isPaid && toast.info('Assine o plano Profissional ou Empresarial para enviar sua logo.')}
                                 >
                                     {isPaid ? 'Alterar Foto' : '🔒 Bloqueado'}
                                 </Label>
                             </div>
                             <div className="text-center">
-                                <p className="text-[11px] text-muted-foreground mb-4">
+                                <p className="text-xs text-muted-foreground mb-4">
                                     Comprimida automaticamente para até 500×500px, max 300 KB.
                                 </p>
                                 {!isPaid && (
                                     <div className="p-3 bg-amber-50 rounded-lg border border-amber-100">
-                                        <p className="text-[10px] text-amber-600 font-medium">✨ Logos personalizadas estão disponíveis apenas para assinantes Pro.</p>
+                                        <p className="text-xs text-amber-600 font-medium">✨ Logos personalizadas estão disponíveis apenas para assinantes Pro.</p>
                                     </div>
                                 )}
                             </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { canUseReports } from '@/lib/plans';
 import { useUser, useAuthActions } from '@/store/useAppStore';
 import {
     Sidebar,
@@ -7,34 +8,33 @@ import {
     SidebarFooter,
     SidebarGroup,
     SidebarGroupContent,
-    SidebarGroupLabel,
-    SidebarHeader,
+        SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import {
-    FileText,
+    FilePlus2,
+    Files,
     Users,
-    Settings,
+    Wrench,
+    Building2,
     LayoutDashboard,
     LogOut,
-    User,
     ShieldCheck,
-    Package,
-    Box,
     CreditCard,
-    BarChart3,
+    ChartNoAxesCombined,
 } from 'lucide-react';
+import logoMark from '@/assets/logo-mark.svg';
 
 const menuItems = [
     { title: "Início", url: "/app", icon: LayoutDashboard },
-    { title: "Gerador", url: "/app/gerador", icon: FileText },
-    { title: "Documentos", url: "/app/documentos", icon: FileText },
+    { title: "Novo documento", url: "/app/gerador", icon: FilePlus2 },
+    { title: "Documentos", url: "/app/documentos", icon: Files },
     { title: "Clientes", url: "/app/clientes", icon: Users },
-    { title: "Catálogo", url: "/app/servicos", icon: Box },
+    { title: "Catálogo", url: "/app/servicos", icon: Wrench },
     { title: "Minha Assinatura", url: "/app/assinatura", icon: CreditCard },
-    { title: 'Perfil', url: '/app/perfil', icon: User },
+    { title: 'Perfil', url: '/app/perfil', icon: Building2 },
 ];
 
 const AppSidebar = () => {
@@ -46,17 +46,16 @@ const AppSidebar = () => {
     return (
         <Sidebar variant="sidebar" collapsible="icon">
             <SidebarHeader className="border-b px-4 py-4">
-                <div className="flex items-center gap-2 font-bold text-primary transition-all group-data-[collapsible=icon]:hidden">
-                    <FileText className="h-6 w-6" />
-                    <span className="text-xl">GeraDoc</span>
+                <div className="flex items-center gap-2.5 transition-all group-data-[collapsible=icon]:hidden">
+                    <img src={logoMark} alt="" className="h-9 w-9" />
+                    <span className="text-[22px] font-extrabold tracking-tight text-foreground">MestreDocs</span>
                 </div>
-                <div className="flex items-center justify-center font-bold text-primary group-data-[collapsible=icon]:flex hidden">
-                    <FileText className="h-6 w-6" />
+                <div className="flex items-center justify-center group-data-[collapsible=icon]:flex hidden">
+                    <img src={logoMark} alt="MestreDocs" className="h-7 w-7 rounded-md" />
                 </div>
             </SidebarHeader>
             <SidebarContent>
                 <SidebarGroup>
-                    <SidebarGroupLabel>Menu Principal</SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
                             {menuItems.map((item) => (
@@ -65,6 +64,7 @@ const AppSidebar = () => {
                                         onClick={() => navigate(item.url)}
                                         isActive={location.pathname === item.url}
                                         tooltip={item.title}
+                                        className="h-10 text-[15px] font-medium data-[active=true]:font-bold"
                                     >
                                         <item.icon />
                                         <span>{item.title}</span>
@@ -72,18 +72,23 @@ const AppSidebar = () => {
                                 </SidebarMenuItem>
                             ))}
 
-                            {user?.plan === 'empresarial' && (
-                                <SidebarMenuItem>
-                                    <SidebarMenuButton
-                                        onClick={() => navigate('/app/relatorios')}
-                                        isActive={location.pathname === '/app/relatorios'}
-                                        tooltip="Relatórios"
-                                    >
-                                        <BarChart3 />
-                                        <span>Relatórios</span>
-                                    </SidebarMenuButton>
-                                </SidebarMenuItem>
-                            )}
+                            {/* Fica visível em todos os planos; fora do Empresarial leva à assinatura. */}
+                            <SidebarMenuItem>
+                                <SidebarMenuButton
+                                    onClick={() => navigate(canUseReports(user) ? '/app/relatorios' : '/app/assinatura')}
+                                    isActive={location.pathname === '/app/relatorios'}
+                                    tooltip="Relatórios"
+                                    className="h-10 text-[15px] font-medium data-[active=true]:font-bold"
+                                >
+                                    <ChartNoAxesCombined />
+                                    <span>Relatórios</span>
+                                    {!canUseReports(user) && (
+                                        <span className="ml-auto rounded bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                            Empresarial
+                                        </span>
+                                    )}
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
 
                             {user?.role === 'admin' && (
                                 <SidebarMenuItem>
@@ -111,7 +116,7 @@ const AppSidebar = () => {
                     </SidebarMenuItem>
                 </SidebarMenu>
                 <div className="mt-4 flex items-center gap-3 px-2 group-data-[collapsible=icon]:hidden">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background font-bold">
                         {user?.name?.[0] || 'U'}
                     </div>
                     <div className="flex flex-col overflow-hidden text-sm">

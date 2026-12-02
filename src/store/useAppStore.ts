@@ -2,13 +2,12 @@ import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { IUser } from '@/types';
 import { api, type BackendUser } from '@/lib/api';
+import { toPlanId } from '@/lib/plans';
 
 // Map backend user to frontend IUser shape
 function mapUser(backendUser: BackendUser): IUser {
-    const rawPlan = backendUser.plan ?? '';
-    let plan: IUser['plan'] = 'free';
-    if (rawPlan === 'PROFISSIONAL' || rawPlan === 'profissional') plan = 'profissional';
-    else if (rawPlan === 'EMPRESARIAL' || rawPlan === 'empresarial') plan = 'empresarial';
+    // O backend manda 'EMPRESARIAL'; o front usa 'empresarial'. Normaliza aqui, uma vez só.
+    const plan = toPlanId(backendUser.plan).toLowerCase() as IUser['plan'];
 
     const profile = backendUser.companyProfile;
     return {
@@ -37,6 +36,7 @@ interface AuthState {
 
 interface AuthActions {
     login: (email: string, password: string) => Promise<void>;
+    loginWithGoogle: (credential: string) => Promise<void>;
     register: (name: string, email: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
     updateProfile: (data: Partial<IUser>) => void;
@@ -51,7 +51,7 @@ interface AppStore extends AuthState {
 export const useAppStore = create<AppStore>()(
     devtools(
         persist(
-            (set) => ({
+            (set, get) => ({
                 user: null,
                 loading: false,
                 isAuthenticated: false,
@@ -69,8 +69,29 @@ export const useAppStore = create<AppStore>()(
                                 isAuthenticated: true,
                                 loading: false,
                             }, false, 'auth/loginSuccess');
+                            // login/register devolvem um usuário resumido (sem empresa nem
+                            // assinatura); /auth/me traz o retrato completo.
+                            await get().actions.fetchMe();
                         } catch (error) {
                             set({ loading: false }, false, 'auth/loginFailure');
+                            throw error;
+                        }
+                    },
+
+                    loginWithGoogle: async (credential: string) => {
+                        set({ loading: true }, false, 'auth/googleRequest');
+                        try {
+                            const { user } = await api.auth.google(credential);
+                            set({
+                                user: mapUser(user),
+                                isAuthenticated: true,
+                                loading: false,
+                            }, false, 'auth/googleSuccess');
+                            // login/register devolvem um usuário resumido (sem empresa nem
+                            // assinatura); /auth/me traz o retrato completo.
+                            await get().actions.fetchMe();
+                        } catch (error) {
+                            set({ loading: false }, false, 'auth/googleFailure');
                             throw error;
                         }
                     },
@@ -84,6 +105,9 @@ export const useAppStore = create<AppStore>()(
                                 isAuthenticated: true,
                                 loading: false,
                             }, false, 'auth/registerSuccess');
+                            // login/register devolvem um usuário resumido (sem empresa nem
+                            // assinatura); /auth/me traz o retrato completo.
+                            await get().actions.fetchMe();
                         } catch (error) {
                             set({ loading: false }, false, 'auth/registerFailure');
                             throw error;
@@ -128,7 +152,7 @@ export const useAppStore = create<AppStore>()(
                 }),
             }
         ),
-        { name: 'GeraDoc Store' }
+        { name: 'MestreDocs Store' }
     )
 );
 
