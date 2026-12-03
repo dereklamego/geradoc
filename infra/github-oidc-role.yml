@@ -81,6 +81,13 @@ Resources:
                   - ssm:GetParameters
                   - sts:GetCallerIdentity
                 Resource: '*'
+              # Serverless v4 stores the name of its shared deployment bucket in SSM.
+              - Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:DeleteParameter
+                  - ssm:AddTagsToResource
+                Resource: !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/serverless-framework/*
               - Effect: Allow
                 Action:
                   - iam:GetRole

@@ -22,6 +22,8 @@ custom:
     stage: ${self:provider.stage}
     createRoute53Record: true
     endpointType: regional
+    apiType: http          # the function uses an HTTP API (httpApi event), not a REST API
+    securityPolicy: tls_1_2
 
 provider:
   name: aws
