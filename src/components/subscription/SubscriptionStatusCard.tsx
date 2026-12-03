@@ -65,7 +65,12 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
     const handleCancelScheduled = async () => {
         setCancelling(true);
         try {
-            await api.auth.cancelScheduledPlan();
+            // A paid Stripe subscription has the change scheduled in Stripe.
+            if (subscription && ['active', 'trialing', 'past_due'].includes(subscription.status) && currentPlanId !== 'FREE') {
+                await api.payments.cancelScheduledChange();
+            } else {
+                await api.auth.cancelScheduledPlan();
+            }
             await fetchMe();
             toast.success('Mudança de plano cancelada.');
         } catch (err: any) {

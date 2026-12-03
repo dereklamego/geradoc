@@ -183,6 +183,7 @@ export async function authRoutes(app: FastifyInstance) {
                     status: user.subscription.status,
                     currentPeriodEnd: user.subscription.currentPeriodEnd,
                     cancelAtPeriodEnd: user.subscription.cancelAtPeriodEnd,
+                    billingCycle: user.subscription.billingCycle,
                 } : null,
                 billing: {
                     monthlyUsage: user.monthlyUsage,
@@ -214,6 +215,15 @@ export async function authRoutes(app: FastifyInstance) {
             const current = await prisma.user.findUnique({ where: { id: userId } });
             if (!current) return reply.status(404).send({ error: 'NotFound', message: 'User not found' });
 
+            // A paid Stripe subscription changes plan through
+            // POST /payments/change-plan, which also changes what Stripe charges.
+            if (current.stripeSubscriptionId && current.plan !== 'FREE') {
+                return reply.status(409).send({
+                    error: 'Conflict',
+                    message: 'Sua assinatura é gerenciada pelo pagamento. Use a troca de plano.',
+                });
+            }
+
             const wasDowngrade = isDowngrade(current.plan, plan);
 
             // Upgrade é pago: com Stripe configurado (ou em produção) só entra pelo
@@ -244,6 +254,12 @@ export async function authRoutes(app: FastifyInstance) {
             const userId = (request as any).user.id;
             const current = await prisma.user.findUnique({ where: { id: userId } });
             if (!current) return reply.status(404).send({ error: 'NotFound', message: 'User not found' });
+            if (current.stripeSubscriptionId && current.plan !== 'FREE') {
+                return reply.status(409).send({
+                    error: 'Conflict',
+                    message: 'Sua assinatura é gerenciada pelo pagamento. Use DELETE /payments/scheduled-change.',
+                });
+            }
             const updated = await cancelScheduledPlanChange(current);
             return reply.send({
                 plan: updated.plan,

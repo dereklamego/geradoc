@@ -9,6 +9,7 @@ import {
     notifyPlanChanged,
 } from '../../shared/email/notifications.ts';
 import { formatMoney } from '../../shared/email/email.templates.ts';
+import { AppError } from '../../shared/http/errors.ts';
 
 // Stripe price IDs come from the environment (live IDs in production).
 // The fallbacks are the test-mode prices, used in local development only:
@@ -60,6 +61,15 @@ function getSubscriptionPeriod(subscription: Stripe.Subscription): { start: numb
 // Stripe retries the charge; it ends as canceled or unpaid if every retry fails.
 const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
+const PLAN_RANK: Record<string, number> = { FREE: 0, PROFISSIONAL: 1, EMPRESARIAL: 2 };
+const CYCLE_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, yearly: 12 };
+
+export type PlanChangeResult =
+    | { kind: 'noop' }
+    | { kind: 'upgraded'; plan: string }
+    | { kind: 'scheduled'; plan: string; effectiveAt: Date }
+    | { kind: 'cancel-scheduled'; effectiveAt: Date };
+
 // A delivery that claimed an event and never finished (the Lambda timed out
 // or crashed) is considered dead after this long. Well above the 29 s
 // Lambda timeout in serverless.yml.
@@ -93,8 +103,15 @@ export class PaymentService {
         const priceId = planConfig[billingCycle.toLowerCase()];
         if (!priceId) throw new Error('Ciclo de cobrança inválido.');
 
-        const user = await prisma.user.findUnique({ where: { id: userId } });
+        const user = await prisma.user.findUnique({ where: { id: userId }, include: { subscription: true } });
         if (!user) throw new Error('Usuário não encontrado.');
+
+        // A subscriber changes plan on the existing subscription
+        // (changeSubscriptionPlan). A second checkout would create a second
+        // subscription, and the customer would pay for both.
+        if (user.stripeSubscriptionId && user.subscription && PAID_STATUSES.has(user.subscription.status)) {
+            throw new AppError('Você já tem uma assinatura ativa. Use a troca de plano.', 409, 'SUBSCRIPTION_EXISTS');
+        }
 
         const successUrl = `${env.FRONTEND_URL}/app/assinatura?success=true&session_id={CHECKOUT_SESSION_ID}`;
         const cancelUrl = `${env.FRONTEND_URL}/app/assinatura?canceled=true`;
@@ -160,11 +177,20 @@ export class PaymentService {
             throw new Error('Usuário não possui assinatura ativa no Stripe.');
         }
 
-        const subscription = await this.stripeProvider.cancelSubscription(user.stripeSubscriptionId);
+        // A pending scheduled downgrade would keep the subscription going
+        // after the period; drop it so the cancellation wins.
+        await this.stripeProvider.releaseSchedule(
+            await this.stripeProvider.retrieveSubscription(user.stripeSubscriptionId),
+        );
+        await this.stripeProvider.cancelSubscription(user.stripeSubscriptionId);
 
         const sub = await prisma.subscription.update({
             where: { userId },
             data: { cancelAtPeriodEnd: true },
+        });
+        await prisma.user.update({
+            where: { id: userId },
+            data: { scheduledPlan: null, scheduledPlanChangeAt: null },
         });
 
         const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true } });
@@ -188,6 +214,114 @@ export class PaymentService {
         });
 
         return { message: 'Assinatura cancelada com sucesso. Você ainda tem acesso até o fim do período atual.' };
+    }
+
+    /**
+     * Plan or billing-cycle change for a user who already has a paid
+     * subscription, always on that same subscription:
+     *  - upgrade (higher plan, or same plan with a longer cycle): applied now,
+     *    with the prorated difference charged now;
+     *  - downgrade to another paid plan or a shorter cycle: scheduled for the
+     *    end of the current period (subscription schedule);
+     *  - FREE: the subscription is canceled at the end of the period.
+     */
+    async changeSubscriptionPlan(userId: string, plan: string, billingCycle: string): Promise<PlanChangeResult> {
+        const targetPlan = plan.toUpperCase();
+        const targetCycle = billingCycle.toLowerCase();
+
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) throw new AppError('Usuário não encontrado.', 404, 'NOT_FOUND');
+        if (!user.stripeSubscriptionId) {
+            throw new AppError('Você não tem uma assinatura ativa. Assine um plano pelo pagamento.', 409, 'NO_SUBSCRIPTION');
+        }
+
+        const subscription = await this.stripeProvider.retrieveSubscription(user.stripeSubscriptionId);
+        if (!PAID_STATUSES.has(subscription.status)) {
+            throw new AppError('Sua assinatura não está ativa. Assine um plano pelo pagamento.', 409, 'NO_SUBSCRIPTION');
+        }
+
+        if (targetPlan === 'FREE') {
+            const { message } = await this.cancelSubscription(userId);
+            console.log(`[change-plan] ${userId}: ${message}`);
+            return { kind: 'cancel-scheduled', effectiveAt: new Date(getSubscriptionPeriod(subscription).end * 1000) };
+        }
+
+        const targetPrice = priceMap[targetPlan]?.[targetCycle];
+        if (!targetPrice) throw new AppError('Plano ou ciclo de cobrança inválido.', 400, 'BAD_REQUEST');
+
+        const item = subscription.items.data[0];
+        const current = getPlanInfoByPriceId(item.price.id);
+
+        // Choosing a paid plan means staying: undo a pending cancellation.
+        if (subscription.cancel_at_period_end) {
+            await this.stripeProvider.resumeSubscription(subscription.id);
+        }
+
+        // Same price as today: just drop whatever change was pending.
+        if (item.price.id === targetPrice) {
+            await this.cancelScheduledChange(userId);
+            if (subscription.cancel_at_period_end) await this.syncSubscription(subscription.id, { userId });
+            return { kind: 'noop' };
+        }
+
+        const isUpgrade = PLAN_RANK[targetPlan] > PLAN_RANK[current.plan]
+            || (targetPlan === current.plan
+                && (CYCLE_MONTHS[targetCycle] ?? 0) > (CYCLE_MONTHS[current.billingCycle ?? ''] ?? 0));
+
+        if (isUpgrade) {
+            await this.stripeProvider.releaseSchedule(subscription);
+            try {
+                await this.stripeProvider.upgradeSubscription(subscription.id, item.id, targetPrice);
+            } catch (err: any) {
+                if (err?.type === 'StripeCardError') {
+                    throw new AppError('O pagamento da diferença foi recusado. Seu plano não mudou. Confira o cartão e tente de novo.', 402, 'PAYMENT_DECLINED');
+                }
+                throw err;
+            }
+            // Mirror it now, so the page shows the new plan right away. The
+            // webhook that follows finds nothing left to change.
+            await this.syncSubscription(subscription.id, { userId });
+            await prisma.planEvent.create({
+                data: { userId, fromPlan: user.plan, toPlan: targetPlan, eventType: 'upgrade', actorId: userId },
+            });
+            return { kind: 'upgraded', plan: targetPlan };
+        }
+
+        const schedule = await this.stripeProvider.scheduleSubscriptionPrice(subscription, targetPrice);
+        if (subscription.cancel_at_period_end) await this.syncSubscription(subscription.id, { userId });
+        const effectiveAt = new Date(schedule.phases[0].end_date * 1000);
+        await prisma.user.update({
+            where: { id: userId },
+            data: { scheduledPlan: targetPlan as any, scheduledPlanChangeAt: effectiveAt },
+        });
+        await prisma.planEvent.create({
+            data: {
+                userId,
+                fromPlan: user.plan,
+                toPlan: targetPlan,
+                eventType: 'downgrade',
+                actorId: userId,
+                metadata: { scheduledAt: effectiveAt.toISOString(), billingCycle: targetCycle },
+            },
+        });
+        if (targetPlan !== user.plan) {
+            await notifyPlanChanged(user, { fromPlan: user.plan, toPlan: targetPlan, kind: 'scheduled', effectiveAt });
+        }
+        return { kind: 'scheduled', plan: targetPlan, effectiveAt };
+    }
+
+    /** Drops a scheduled downgrade: the subscription keeps its current plan. */
+    async cancelScheduledChange(userId: string) {
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) throw new AppError('Usuário não encontrado.', 404, 'NOT_FOUND');
+        if (user.stripeSubscriptionId) {
+            const subscription = await this.stripeProvider.retrieveSubscription(user.stripeSubscriptionId);
+            await this.stripeProvider.releaseSchedule(subscription);
+        }
+        return prisma.user.update({
+            where: { id: userId },
+            data: { scheduledPlan: null, scheduledPlanChangeAt: null },
+        });
     }
 
     async handleWebhook(rawBody: string | Buffer, signature: string) {
@@ -403,6 +537,9 @@ export class PaymentService {
                     plan: activePlan as any,
                     stripeCustomerId: stripeSubscription.customer as string,
                     stripeSubscriptionId: subscriptionId,
+                    // Stripe owns pending changes of a paid subscription: no
+                    // schedule there means no scheduled downgrade here.
+                    ...(stripeSubscription.schedule ? {} : { scheduledPlan: null, scheduledPlanChangeAt: null }),
                 }
             });
 
@@ -463,7 +600,9 @@ export class PaymentService {
             where: { id: metadataUserId },
             select: { id: true, stripeSubscriptionId: true },
         });
-        if (!user || user.stripeSubscriptionId) return;
+        if (!user) return;
+        // A user already on another subscription is not moved by this event.
+        if (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscriptionId) return;
         return user.id;
     }
 }

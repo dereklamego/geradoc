@@ -1,5 +1,6 @@
-// Integration tests for the Stripe webhook: idempotency, concurrent
-// deliveries and event ordering. They need a real PostgreSQL (unique
+// Integration tests for the Stripe webhook (idempotency, concurrent
+// deliveries, event ordering) and for plan changes of an existing
+// subscription. They need a real PostgreSQL (unique
 // constraints, row updates and advisory locks are what is under test), so
 // they only run when TEST_DATABASE_URL points to a disposable database with
 // the migrations applied. Every table they touch is truncated between tests.
@@ -25,6 +26,7 @@ vi.mock('../../shared/email/notifications.ts', () => ({
 import Stripe from 'stripe';
 import { prisma } from '../../shared/db/prisma.ts';
 import { PaymentService } from './payments.service.ts';
+import { syncBilling } from '../../shared/billing/billing.service.ts';
 import {
     notifyPurchaseConfirmed,
     notifyPlanChanged,
@@ -35,6 +37,8 @@ const SECRET = 'whsec_webhook_spec';
 // Test-mode price ids, the fallbacks in payments.service.ts.
 const PRICE_PRO = 'price_1TLwd6A0OtV1xbr3fPfck816';
 const PRICE_BUSINESS = 'price_1TLwfIA0OtV1xbr3sCGL32aT';
+const PRICE_PRO_YEARLY = 'price_1TLwpUA0OtV1xbr3t4vyqNFS';
+const PRICE_BUSINESS_YEARLY = 'price_1TLwqjA0OtV1xbr31QwZ2vMr';
 
 const DAY = 86_400;
 const NOW = Math.floor(Date.now() / 1000);
@@ -49,6 +53,9 @@ class FakeStripe {
     subs = new Map<string, any>();
     delays: number[] = [];
     failures = 0;
+    declineNextCharge = false;
+    // Price each subscription switches to when its period ends (schedule).
+    pending = new Map<string, string>();
 
     readonly provider = {
         getClient: () => this.client,
@@ -62,7 +69,51 @@ class FakeStripe {
             await sleep(this.delays.shift() ?? 0);
             return snapshot;
         },
+        upgradeSubscription: async (id: string, _itemId: string, price: string) => {
+            if (this.declineNextCharge) {
+                this.declineNextCharge = false;
+                throw Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError' });
+            }
+            const sub = this.subs.get(id);
+            sub.items.data[0].price.id = price;
+            sub.cancel_at_period_end = false;
+            return structuredClone(sub);
+        },
+        scheduleSubscriptionPrice: async (subscription: any, price: string) => {
+            const sub = this.subs.get(subscription.id);
+            sub.schedule = `sched_${subscription.id}`;
+            this.pending.set(subscription.id, price);
+            return { id: sub.schedule, phases: [{ end_date: sub.items.data[0].current_period_end }] };
+        },
+        releaseSchedule: async (subscription: any) => {
+            const sub = this.subs.get(subscription.id);
+            if (sub) sub.schedule = null;
+            this.pending.delete(subscription.id);
+        },
+        resumeSubscription: async (id: string) => {
+            this.subs.get(id).cancel_at_period_end = false;
+        },
+        cancelSubscription: async (id: string) => {
+            this.subs.get(id).cancel_at_period_end = true;
+        },
     };
+
+    priceOf(id: string): string {
+        return this.subs.get(id).items.data[0].price.id;
+    }
+
+    // Stripe moving to the next period: a scheduled price takes effect and
+    // the schedule is released.
+    renew(id: string) {
+        const sub = this.subs.get(id);
+        const item = sub.items.data[0];
+        item.current_period_start = item.current_period_end;
+        item.current_period_end += 30 * DAY;
+        const next = this.pending.get(id);
+        if (next) item.price.id = next;
+        this.pending.delete(id);
+        sub.schedule = null;
+    }
 
     setSub(id: string, s: { userId: string; customer: string; price: string; status?: string; start?: number }) {
         const start = s.start ?? NOW;
@@ -72,6 +123,7 @@ class FakeStripe {
             customer: s.customer,
             status: s.status ?? 'active',
             cancel_at_period_end: false,
+            schedule: null,
             metadata: { userId: s.userId },
             items: {
                 data: [{ price: { id: s.price }, current_period_start: start, current_period_end: start + 30 * DAY }],
@@ -352,5 +404,188 @@ describe.skipIf(!dbUrl)('Stripe webhook (PostgreSQL)', () => {
         await expect(deliver(evt)).resolves.toEqual({ received: true });
         const stored = await prisma.stripeEvent.findUnique({ where: { id: evt.id } });
         expect(stored).not.toBeNull();
+    });
+
+    it('subscription.created que chega logo depois do checkout reconhece a mesma assinatura', async () => {
+        const user = await createUser();
+        fake.setSub('sub_a', { userId: user.id, customer: 'cus_a', price: PRICE_PRO });
+        const logs = vi.spyOn(console, 'log');
+        // created: misses the user by subscription id, then its Stripe read
+        // is slow; the checkout links the user meanwhile.
+        fake.delays = [200, 0];
+
+        await Promise.all([
+            deliver(subscriptionEvent('customer.subscription.created', 'sub_a')),
+            sleep(30).then(() => deliver(checkoutCompleted(user.id, 'sub_a', 'cus_a'))),
+        ]);
+
+        expect(logs.mock.calls.flat().join('\n')).not.toContain('Usuário não encontrado');
+        expect(notifyPurchaseConfirmed).toHaveBeenCalledTimes(1);
+        expect(notifyPlanChanged).not.toHaveBeenCalled();
+        logs.mockRestore();
+    });
+
+    describe('troca de plano de quem já assina', () => {
+        // A user who bought PROFISSIONAL monthly through the checkout.
+        async function subscriber(price = PRICE_PRO) {
+            const user = await createUser();
+            fake.setSub('sub_a', { userId: user.id, customer: 'cus_a', price });
+            await deliver(checkoutCompleted(user.id, 'sub_a', 'cus_a'));
+            vi.clearAllMocks();
+            return user;
+        }
+
+        it('recusa um segundo checkout para quem tem assinatura ativa', async () => {
+            const user = await subscriber();
+            await expect(service.createCheckoutSession(user.id, 'EMPRESARIAL', 'monthly'))
+                .rejects.toMatchObject({ statusCode: 409 });
+        });
+
+        it('upgrade: troca o preço na mesma assinatura na hora, com um único e-mail', async () => {
+            const user = await subscriber();
+
+            const result = await service.changeSubscriptionPlan(user.id, 'EMPRESARIAL', 'monthly');
+
+            expect(result).toEqual({ kind: 'upgraded', plan: 'EMPRESARIAL' });
+            expect(fake.priceOf('sub_a')).toBe(PRICE_BUSINESS);
+            expect(fake.subs.size).toBe(1);
+            expect((await reload(user.id)).plan).toBe('EMPRESARIAL');
+
+            // The webhooks Stripe sends for the change find nothing left to do.
+            await Promise.all([
+                deliver(subscriptionEvent('customer.subscription.updated', 'sub_a')),
+                deliver(invoicePaid('sub_a', 'cus_a')),
+            ]);
+            expect(notifyPlanChanged).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(notifyPlanChanged).mock.calls[0][1]).toMatchObject({ fromPlan: 'PROFISSIONAL', toPlan: 'EMPRESARIAL', kind: 'changed' });
+        });
+
+        it('upgrade com cartão recusado: 402, plano e preço não mudam', async () => {
+            const user = await subscriber();
+            fake.declineNextCharge = true;
+
+            await expect(service.changeSubscriptionPlan(user.id, 'EMPRESARIAL', 'monthly'))
+                .rejects.toMatchObject({ statusCode: 402 });
+
+            expect(fake.priceOf('sub_a')).toBe(PRICE_PRO);
+            expect((await reload(user.id)).plan).toBe('PROFISSIONAL');
+            expect(notifyPlanChanged).not.toHaveBeenCalled();
+        });
+
+        it('mensal → anual do mesmo plano é upgrade, sem e-mail de mudança de plano', async () => {
+            const user = await subscriber();
+
+            const result = await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'yearly');
+
+            expect(result.kind).toBe('upgraded');
+            expect(fake.priceOf('sub_a')).toBe(PRICE_PRO_YEARLY);
+            expect(notifyPlanChanged).not.toHaveBeenCalled();
+        });
+
+        it('downgrade: agenda para o fim do período e só troca quando a Stripe renova', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+
+            const result = await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+
+            const periodEnd = new Date(fake.subs.get('sub_a').items.data[0].current_period_end * 1000);
+            expect(result).toEqual({ kind: 'scheduled', plan: 'PROFISSIONAL', effectiveAt: periodEnd });
+            expect(fake.priceOf('sub_a')).toBe(PRICE_BUSINESS);
+            let current = await reload(user.id);
+            expect(current.plan).toBe('EMPRESARIAL');
+            expect(current.scheduledPlan).toBe('PROFISSIONAL');
+            expect(current.scheduledPlanChangeAt).toEqual(periodEnd);
+            expect(notifyPlanChanged).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(notifyPlanChanged).mock.calls[0][1]).toMatchObject({ kind: 'scheduled' });
+
+            // Stripe confirms the schedule: nothing changes yet.
+            await deliver(subscriptionEvent('customer.subscription.updated', 'sub_a'));
+            current = await reload(user.id);
+            expect(current.plan).toBe('EMPRESARIAL');
+            expect(current.scheduledPlan).toBe('PROFISSIONAL');
+
+            // The period ends: Stripe switches the price and the webhook follows.
+            fake.renew('sub_a');
+            await deliver(subscriptionEvent('customer.subscription.updated', 'sub_a'));
+            current = await reload(user.id);
+            expect(current.plan).toBe('PROFISSIONAL');
+            expect(current.scheduledPlan).toBeNull();
+            expect(current.monthlyUsage).toBe(0);
+            expect(notifyPlanChanged).toHaveBeenCalledTimes(2);
+            expect(vi.mocked(notifyPlanChanged).mock.calls[1][1]).toMatchObject({ fromPlan: 'EMPRESARIAL', toPlan: 'PROFISSIONAL', kind: 'changed' });
+        });
+
+        it('cancelar o downgrade agendado mantém o plano depois da renovação', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+
+            await service.cancelScheduledChange(user.id);
+
+            expect(fake.subs.get('sub_a').schedule).toBeNull();
+            expect((await reload(user.id)).scheduledPlan).toBeNull();
+            fake.renew('sub_a');
+            await deliver(subscriptionEvent('customer.subscription.updated', 'sub_a'));
+            expect((await reload(user.id)).plan).toBe('EMPRESARIAL');
+        });
+
+        it('upgrade depois de um downgrade agendado descarta o agendamento', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+
+            const result = await service.changeSubscriptionPlan(user.id, 'EMPRESARIAL', 'yearly');
+
+            expect(result.kind).toBe('upgraded');
+            expect(fake.subs.get('sub_a').schedule).toBeNull();
+            expect(fake.priceOf('sub_a')).toBe(PRICE_BUSINESS_YEARLY);
+            const current = await reload(user.id);
+            expect(current.plan).toBe('EMPRESARIAL');
+            expect(current.scheduledPlan).toBeNull();
+
+            // A second downgrade replaces the scheduled one instead of stacking.
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'yearly');
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+            expect(fake.pending.get('sub_a')).toBe(PRICE_PRO);
+            expect((await reload(user.id)).scheduledPlan).toBe('PROFISSIONAL');
+        });
+
+        it('ir para o Gratuito cancela no fim do período, descartando downgrade agendado', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+
+            const result = await service.changeSubscriptionPlan(user.id, 'FREE', 'monthly');
+
+            expect(result.kind).toBe('cancel-scheduled');
+            expect(fake.subs.get('sub_a').cancel_at_period_end).toBe(true);
+            expect(fake.subs.get('sub_a').schedule).toBeNull();
+            const current = await reload(user.id);
+            expect(current.plan).toBe('EMPRESARIAL');
+            expect(current.scheduledPlan).toBeNull();
+        });
+
+        it('escolher um plano pago desfaz um cancelamento agendado', async () => {
+            const user = await subscriber();
+            await service.changeSubscriptionPlan(user.id, 'FREE', 'monthly');
+
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+
+            expect(fake.subs.get('sub_a').cancel_at_period_end).toBe(false);
+            const sub = await prisma.subscription.findUniqueOrThrow({ where: { userId: user.id } });
+            expect(sub.cancelAtPeriodEnd).toBe(false);
+        });
+
+        it('syncBilling não aplica sozinho uma troca agendada de quem assina pela Stripe', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+            await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
+            await prisma.user.update({ where: { id: user.id }, data: { scheduledPlanChangeAt: new Date(Date.now() - 1000) } });
+
+            await syncBilling(await reload(user.id));
+
+            expect((await reload(user.id)).plan).toBe('EMPRESARIAL');
+        });
+
+        it('quem não tem assinatura recebe 409 e deve usar o checkout', async () => {
+            const user = await createUser();
+            await expect(service.changeSubscriptionPlan(user.id, 'EMPRESARIAL', 'monthly'))
+                .rejects.toMatchObject({ statusCode: 409 });
+        });
     });
 });

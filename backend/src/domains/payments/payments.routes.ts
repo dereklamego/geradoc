@@ -70,6 +70,51 @@ export async function paymentsRoutes(app: FastifyInstance) {
         }
     );
 
+    // Change plan or billing cycle of an existing subscription (upgrade now,
+    // downgrade at period end, FREE = cancel at period end).
+    app.post(
+        '/change-plan',
+        {
+            preHandler: [app.authenticate],
+            schema: {
+                description: 'Troca o plano ou o ciclo da assinatura atual',
+                tags: ['payments'],
+                security: [{ bearerAuth: [] }],
+                body: {
+                    type: 'object',
+                    required: ['plan', 'billingCycle'],
+                    properties: {
+                        plan: { type: 'string', enum: ['FREE', 'PROFISSIONAL', 'EMPRESARIAL'] },
+                        billingCycle: { type: 'string', enum: ['monthly', 'quarterly', 'yearly'] },
+                    },
+                },
+            },
+        },
+        async (request, reply) => {
+            const { plan, billingCycle } = request.body as { plan: string; billingCycle: string };
+            const userId = (request as any).user.id;
+            return reply.send(await paymentService.changeSubscriptionPlan(userId, plan, billingCycle));
+        }
+    );
+
+    // Drop a scheduled downgrade of the current subscription
+    app.delete(
+        '/scheduled-change',
+        {
+            preHandler: [app.authenticate],
+            schema: {
+                description: 'Cancela a troca de plano agendada',
+                tags: ['payments'],
+                security: [{ bearerAuth: [] }],
+            },
+        },
+        async (request, reply) => {
+            const userId = (request as any).user.id;
+            const updated = await paymentService.cancelScheduledChange(userId);
+            return reply.send({ plan: updated.plan, scheduledPlan: null, scheduledPlanChangeAt: null });
+        }
+    );
+
     // Cancel Subscription
     app.post(
         '/cancel-subscription',

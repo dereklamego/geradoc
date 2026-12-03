@@ -85,7 +85,7 @@ jobs:
           DIRECT_URL: ${{ env.TEST_DATABASE_URL }}
 
       # Unit and e2e tests mock the database layer. The integration suites
-      # (payments.webhook.spec.ts) use TEST_DATABASE_URL.
+      # (payments.stripe.spec.ts) use TEST_DATABASE_URL.
       - name: Tests
         run: npm test
 

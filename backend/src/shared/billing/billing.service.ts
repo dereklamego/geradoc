@@ -16,6 +16,11 @@ function addDays(date: Date, days: number): Date {
  * scheduled downgrades and ciclo rollover. Replaces the need for a cron job.
  */
 export async function syncBilling(user: User): Promise<User> {
+    // A paid Stripe subscription is kept in sync by the webhook (plan,
+    // period, scheduled changes). Applying them here too would change the
+    // plan without Stripe and fight with the webhook.
+    if (user.stripeSubscriptionId && user.plan !== 'FREE') return user;
+
     const now = new Date();
     let updated = user;
 
