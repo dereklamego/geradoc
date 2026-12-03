@@ -133,6 +133,23 @@ export async function paymentsRoutes(app: FastifyInstance) {
         }
     );
 
+    // Undo a cancellation scheduled for the end of the period
+    app.post(
+        '/resume-subscription',
+        {
+            preHandler: [app.authenticate],
+            schema: {
+                description: 'Desfaz o cancelamento agendado da assinatura atual',
+                tags: ['payments'],
+                security: [{ bearerAuth: [] }],
+            },
+        },
+        async (request, reply) => {
+            const userId = (request as any).user.id;
+            return reply.send(await paymentService.resumeSubscription(userId));
+        }
+    );
+
     // Stripe Webhook (Raw Body Processing in Route via config or global plugin)
     app.post(
         '/webhook',
