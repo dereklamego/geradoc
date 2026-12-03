@@ -116,6 +116,9 @@ jobs:
 
       - name: Smoke test
         if: vars.API_DOMAIN != ''
+        # A newly created custom domain can answer 403 for a few minutes while
+        # API Gateway propagates the mapping: retry for up to ~5 minutes.
         run: |
-          sleep 10
-          curl --fail --silent --show-error "https://${{ vars.API_DOMAIN }}/health"
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 15 --retry-all-errors --max-time 30 \
+            "https://${{ vars.API_DOMAIN }}/health"

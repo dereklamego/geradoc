@@ -14,6 +14,7 @@ Atualizado em 2026-12-02.
 - Domínio `mestredocs.com.br` registrado e com DNS delegado ao Route 53.
 - Certificado `mestredocs.com.br` + `*.mestredocs.com.br` emitido no ACM em **us-east-2**, usado pela API.
 - Neon: projeto `mestredocs` (`hidden-glitter-93797556`) em us-east-1, com as branches `production` e `development`. As migrations foram aplicadas nas duas e testadas. Ohio e Virginia ficam a ~12 ms de distância, o que não pesa.
+- **API de dev no ar:** `https://api-dev.mestredocs.com.br` (stack `mestredocs-backend-dev`, us-east-2).
 - Role OIDC `mestredocs-github-deploy`, criada pela stack `mestredocs-github-oidc` em us-east-2.
 - GitHub: branch `develop` criada e Environments `development` e `production` criados, cada um aceitando só a sua branch.
 - Nos dois Environments:
@@ -23,7 +24,7 @@ Atualizado em 2026-12-02.
 
 **Próximos passos, em ordem:**
 
-1. Fazer merge do PR `fix/deploy-dev` → `develop`. O merge refaz o deploy de dev. Depois, conferir `https://api-dev.mestredocs.com.br/health`.
+1. Fazer merge do PR `fix/smoke-test-retry` → `develop`. Isso deixa o deploy verde; a API de dev já está no ar.
 2. Depois do merge na `develop`: configurar o Amplify (passo 9) **em us-east-2**, só com `dev.` → `develop`. A `main` entra junto com prod.
 3. Criar o webhook de teste no Stripe apontando para `https://api-dev.mestredocs.com.br/api/payments/webhook` (passo 5.2) e gravar `STRIPE_WEBHOOK_SECRET` em dev.
 4. Configurar o Resend (passo 6) e gravar `RESEND_API_KEY`.
@@ -54,6 +55,7 @@ Registro do que foi feito, do mais recente para o mais antigo.
   2. O `serverless-domain-manager` procurava uma API REST (`ApiGatewayRestApi`), mas o backend usa HTTP API. Corrigido com `apiType: http` (e TLS 1.2) em `custom.customDomain` no `backend/serverless.yml`.
   3. Com essas duas correções, a stack `mestredocs-backend-dev` foi criada (CREATE_COMPLETE), mas a Lambda dava erro 500 ao iniciar: `ERR_REQUIRE_ESM`, porque a `jose` (usada no login com Google e no middleware de auth) só existe como ES Module e o bundle é CommonJS. Corrigido com o `backend/tsup.config.ts`, que embute a `jose` no bundle (`noExternal`). Testado localmente com `--no-experimental-require-module`: `/health` respondeu 200.
 - As correções foram para a branch `fix/deploy-dev`, com PR para a `develop`.
+- PR #3 mergeado. O deploy de dev subiu: a stack foi atualizada, o domínio `api-dev.mestredocs.com.br` foi criado e `/health` responde 200 (banco e Stripe ok). O smoke test do workflow deu 403 porque rodou 10 s depois de criar o domínio, antes de o mapeamento propagar. Ele agora tenta por até ~5 min (branch `fix/smoke-test-retry`).
 
 **2026-12-02**
 
