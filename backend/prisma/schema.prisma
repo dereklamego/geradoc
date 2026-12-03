@@ -199,6 +199,12 @@ model StripeEvent {
   id        String   @id // Webhook event ID
   type      String
   createdAt DateTime @default(now())
+  // When a delivery started processing the event. A claim left unfinished
+  // for too long (the Lambda died) can be taken over by a later delivery.
+  claimedAt DateTime @default(now())
+  // Null while a delivery is processing the event. The default marks rows
+  // inserted by older code (which only wrote id/type) as already processed.
+  processedAt DateTime? @default(now())
 }
 
 // Audit log for plan changes (upgrade, downgrade, cancellation, admin override)

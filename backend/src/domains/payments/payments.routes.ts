@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { PaymentService } from './payments.service.ts';
+import { PaymentService, WebhookEventBusyError } from './payments.service.ts';
 import { StripeProvider } from './providers/stripe.provider.ts';
 
 export async function paymentsRoutes(app: FastifyInstance) {
@@ -117,7 +117,10 @@ export async function paymentsRoutes(app: FastifyInstance) {
                 return reply.send(result);
             } catch (error: any) {
                 app.log.error(error);
-                return reply.status(400).send({ error: error.message });
+                // 409: the same event is being processed by another delivery.
+                // Any non-2xx makes Stripe retry the delivery later.
+                const status = error instanceof WebhookEventBusyError ? 409 : 400;
+                return reply.status(status).send({ error: error.message });
             }
         }
     );

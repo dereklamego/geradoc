@@ -41,6 +41,23 @@ jobs:
   backend:
     name: Backend (typecheck + tests + build)
     runs-on: ubuntu-latest
+    # Disposable database for the integration tests (Stripe webhook).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: geradoc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d geradoc_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://test:test@localhost:5432/geradoc_test
     defaults:
       run:
         working-directory: backend
@@ -61,7 +78,14 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      # Unit and e2e tests mock the database layer: no PostgreSQL needed.
+      - name: Apply migrations to the test database
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          DIRECT_URL: ${{ env.TEST_DATABASE_URL }}
+
+      # Unit and e2e tests mock the database layer. The integration suites
+      # (payments.webhook.spec.ts) use TEST_DATABASE_URL.
       - name: Tests
         run: npm test
 

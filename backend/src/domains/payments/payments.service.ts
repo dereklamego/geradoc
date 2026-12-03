@@ -56,6 +56,29 @@ function getSubscriptionPeriod(subscription: Stripe.Subscription): { start: numb
     };
 }
 
+// Subscription statuses that keep the paid plan. past_due stays paid while
+// Stripe retries the charge; it ends as canceled or unpaid if every retry fails.
+const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
+
+// A delivery that claimed an event and never finished (the Lambda timed out
+// or crashed) is considered dead after this long. Well above the 29 s
+// Lambda timeout in serverless.yml.
+const STALE_CLAIM_MS = 5 * 60 * 1000;
+
+// Thrown when another delivery of the same event is still being processed.
+// Answered with 409, so Stripe retries later instead of considering the event
+// delivered while the other attempt may still fail.
+export class WebhookEventBusyError extends Error {
+    readonly statusCode = 409;
+    constructor(eventId: string) {
+        super(`Evento ${eventId} em processamento por outra entrega. Tente novamente.`);
+    }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+    return (err as any)?.code === 'P2002';
+}
+
 export class PaymentService {
     constructor(private stripeProvider: StripeProvider) { }
 
@@ -182,35 +205,31 @@ export class PaymentService {
             throw new Error(`Webhook Error: ${err.message}`);
         }
 
-        // Idempotency Check
-        const existingEvent = await prisma.stripeEvent.findUnique({ where: { id: event.id } });
-        if (existingEvent) {
+        // Idempotency: claim the event atomically before processing it, so two
+        // simultaneous deliveries of the same event can't both process it.
+        const claim = await this.claimEvent(event);
+        if (claim === 'done') {
             console.log(`Evento ${event.id} já foi processado. Ignorando.`);
             return { received: true };
+        }
+        if (claim === 'busy') {
+            throw new WebhookEventBusyError(event.id);
         }
 
         console.log(`Processando Webhook: ${event.type}`);
 
-        // The event is only recorded as processed AFTER the switch below
-        // succeeds. If it throws, we re-throw without recording it, so
-        // Stripe's retry can attempt processing again instead of the event
-        // being silently skipped by the idempotency check above.
         try {
             switch (event.type) {
                 case 'checkout.session.completed': {
                     const session = event.data.object as Stripe.Checkout.Session;
                     const userId = session.client_reference_id;
                     if (userId && session.subscription) {
-                        await prisma.user.update({
-                            where: { id: userId },
-                            data: {
-                                stripeCustomerId: session.customer as string,
-                                stripeSubscriptionId: session.subscription as string,
-                            }
-                        });
                         // The purchase e-mail below already tells the user about
                         // the new plan, so the generic "plan changed" one is skipped.
-                        const synced = await this.syncSubscription(session.subscription as string, userId, { notifyPlanChange: false });
+                        const synced = await this.syncSubscription(session.subscription as string, {
+                            userId,
+                            notifyPlanChange: false,
+                        });
                         if (synced) {
                             await notifyPurchaseConfirmed(synced.user, {
                                 plan: synced.plan,
@@ -242,18 +261,49 @@ export class PaymentService {
             }
         } catch (err: any) {
             console.error(`Erro ao processar evento ${event.type}:`, err);
+            // Release the claim so Stripe's retry can process the event again.
+            await prisma.stripeEvent
+                .deleteMany({ where: { id: event.id, processedAt: null } })
+                .catch((e) => console.error(`Falha ao liberar o evento ${event.id}:`, e));
             throw err;
         }
 
-        // upsert (not create): if Stripe delivered the same event twice at the
-        // same time, the second writer must not fail on the primary key.
-        await prisma.stripeEvent.upsert({
+        await prisma.stripeEvent.update({
             where: { id: event.id },
-            create: { id: event.id, type: event.type },
-            update: {},
+            data: { processedAt: new Date() },
         });
 
         return { received: true };
+    }
+
+    // Claims a webhook event for this delivery. 'claimed': process it now;
+    // 'done': already processed, acknowledge; 'busy': another delivery is
+    // processing it right now.
+    private async claimEvent(event: Stripe.Event): Promise<'claimed' | 'done' | 'busy'> {
+        try {
+            await prisma.stripeEvent.create({
+                data: { id: event.id, type: event.type, claimedAt: new Date(), processedAt: null },
+            });
+            return 'claimed';
+        } catch (err) {
+            if (!isUniqueViolation(err)) throw err;
+        }
+
+        const existing = await prisma.stripeEvent.findUnique({ where: { id: event.id } });
+        if (!existing) return 'busy'; // released by a failed attempt a moment ago: retry
+        if (existing.processedAt) return 'done';
+
+        // Take over a claim whose delivery died midway. Conditional on the
+        // claim still being stale, so only one delivery can take it over.
+        const { count } = await prisma.stripeEvent.updateMany({
+            where: {
+                id: event.id,
+                processedAt: null,
+                claimedAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) },
+            },
+            data: { claimedAt: new Date() },
+        });
+        return count === 1 ? 'claimed' : 'busy';
     }
 
     // E-mails for invoice events. Never throws (see notifications.ts).
@@ -300,87 +350,120 @@ export class PaymentService {
     }
 
     // Mirrors the Stripe subscription into our DB. Returns the affected user
-    // and resulting plan (or undefined when no user owns this subscription).
+    // and resulting plan, or undefined when no user owns this subscription.
+    //
+    // Stripe delivers events concurrently and out of order. Each sync takes a
+    // per-user lock and reads the subscription from Stripe while holding it,
+    // so syncs of one user run one at a time, each one sees what the previous
+    // one wrote, and the last to run always writes the newest Stripe state.
     private async syncSubscription(
         subscriptionId: string,
-        providedUserId?: string,
-        options: { notifyPlanChange: boolean } = { notifyPlanChange: true },
+        options: { userId?: string; notifyPlanChange?: boolean } = {},
     ) {
-        const stripeSubscription = await this.stripeProvider.retrieveSubscription(subscriptionId);
-        
-        let userId = providedUserId;
+        const userId = options.userId ?? await this.findSubscriptionOwner(subscriptionId);
         if (!userId) {
-            const user = await prisma.user.findFirst({
-                where: { stripeSubscriptionId: subscriptionId }
-            });
-            if (!user) {
-                console.log(`Usuário não encontrado para subscription ${subscriptionId}`);
+            console.log(`Usuário não encontrado para subscription ${subscriptionId}`);
+            return;
+        }
+
+        const result = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'stripe-sync:' + userId}))`;
+
+            const dbUser = await tx.user.findUnique({ where: { id: userId } });
+            if (!dbUser) return;
+
+            // Only a checkout (options.userId) moves a user to another
+            // subscription. Events of an older subscription (e.g. it was
+            // canceled after the user subscribed again) are ignored.
+            if (!options.userId && dbUser.stripeSubscriptionId && dbUser.stripeSubscriptionId !== subscriptionId) {
+                console.log(`Subscription ${subscriptionId} não é a atual do usuário ${userId}. Ignorando.`);
                 return;
             }
-            userId = user.id;
-        }
 
-        const priceId = stripeSubscription.items.data[0]?.price.id;
-        const { plan, billingCycle } = getPlanInfoByPriceId(priceId);
+            const stripeSubscription = await this.stripeProvider.retrieveSubscription(subscriptionId);
 
-        let activePlan = plan;
-        if (stripeSubscription.status === 'canceled' || stripeSubscription.status === 'unpaid') {
-            activePlan = 'FREE';
-        }
+            const priceId = stripeSubscription.items.data[0]?.price.id;
+            const { plan, billingCycle } = getPlanInfoByPriceId(priceId);
+            const activePlan = PAID_STATUSES.has(stripeSubscription.status) ? plan : 'FREE';
 
-        const { start, end } = getSubscriptionPeriod(stripeSubscription);
-        const newPeriodStart = new Date(start * 1000);
-        const newPeriodEnd = new Date(end * 1000);
+            const { start, end } = getSubscriptionPeriod(stripeSubscription);
+            const newPeriodStart = new Date(start * 1000);
+            const newPeriodEnd = new Date(end * 1000);
 
-        // Read current cycle to detect renewal (reset usage when period rolls)
-        const dbUser = await prisma.user.findUnique({ where: { id: userId } });
-        const cycleRolled = !dbUser
-            || !dbUser.currentPeriodStart
-            || newPeriodStart.getTime() > dbUser.currentPeriodStart.getTime();
+            // Reset usage when the billing period rolls over.
+            const cycleRolled = !dbUser.currentPeriodStart
+                || newPeriodStart.getTime() > dbUser.currentPeriodStart.getTime();
 
-        // Order: cycle → usage reset → plan/status
-        const updatedUser = await prisma.user.update({
-            where: { id: userId },
-            data: {
-                currentPeriodStart: newPeriodStart,
-                currentPeriodEnd: newPeriodEnd,
-                ...(cycleRolled ? { monthlyUsage: 0 } : {}),
-                plan: activePlan as any,
-                stripeCustomerId: stripeSubscription.customer as string,
-                stripeSubscriptionId: subscriptionId,
-            }
-        });
+            const updatedUser = await tx.user.update({
+                where: { id: userId },
+                data: {
+                    currentPeriodStart: newPeriodStart,
+                    currentPeriodEnd: newPeriodEnd,
+                    ...(cycleRolled ? { monthlyUsage: 0 } : {}),
+                    plan: activePlan as any,
+                    stripeCustomerId: stripeSubscription.customer as string,
+                    stripeSubscriptionId: subscriptionId,
+                }
+            });
 
-        await prisma.subscription.upsert({
-            where: { userId },
-            create: {
-                userId,
+            const subscriptionData = {
                 status: stripeSubscription.status,
                 priceId: priceId,
                 billingCycle: billingCycle,
                 currentPeriodEnd: newPeriodEnd,
                 cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
-            },
-            update: {
-                status: stripeSubscription.status,
-                priceId: priceId,
-                billingCycle: billingCycle,
-                currentPeriodEnd: newPeriodEnd,
-                cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end,
-            }
-        });
+            };
+            await tx.subscription.upsert({
+                where: { userId },
+                create: { userId, ...subscriptionData },
+                update: subscriptionData,
+            });
 
-        // Plan actually changed (upgrade/downgrade in the portal, or the
-        // subscription ended and the account fell back to FREE).
-        if (options.notifyPlanChange && dbUser && dbUser.plan !== activePlan) {
-            await notifyPlanChanged(updatedUser, {
-                fromPlan: dbUser.plan,
-                toPlan: activePlan,
+            // A plan change within the same subscription (upgrade/downgrade in
+            // the portal, or the subscription ended). A first sync of a new
+            // subscription is a purchase, told by the checkout e-mail instead.
+            const planChangedFrom = dbUser.stripeSubscriptionId === subscriptionId && dbUser.plan !== activePlan
+                ? dbUser.plan
+                : null;
+
+            return { user: updatedUser, plan: activePlan, billingCycle, periodEnd: newPeriodEnd, planChangedFrom };
+        }, { maxWait: 15_000, timeout: 20_000 });
+
+        if (!result) return;
+
+        // E-mail only after the transaction commits.
+        if ((options.notifyPlanChange ?? true) && result.planChangedFrom) {
+            await notifyPlanChanged(result.user, {
+                fromPlan: result.planChangedFrom,
+                toPlan: result.plan,
                 kind: 'changed',
                 effectiveAt: null,
             });
         }
 
-        return { user: updatedUser, plan: activePlan, billingCycle, periodEnd: newPeriodEnd };
+        return result;
+    }
+
+    // The user a subscription belongs to: the one that has it as current
+    // subscription or, before the checkout event links them (Stripe may send
+    // customer.subscription.* first), the userId our checkout put in its
+    // metadata, as long as that user has no subscription yet.
+    private async findSubscriptionOwner(subscriptionId: string): Promise<string | undefined> {
+        const owner = await prisma.user.findFirst({
+            where: { stripeSubscriptionId: subscriptionId },
+            select: { id: true },
+        });
+        if (owner) return owner.id;
+
+        const stripeSubscription = await this.stripeProvider.retrieveSubscription(subscriptionId);
+        const metadataUserId = stripeSubscription.metadata?.userId;
+        if (!metadataUserId) return;
+
+        const user = await prisma.user.findUnique({
+            where: { id: metadataUserId },
+            select: { id: true, stripeSubscriptionId: true },
+        });
+        if (!user || user.stripeSubscriptionId) return;
+        return user.id;
     }
 }
