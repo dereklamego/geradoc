@@ -389,6 +389,7 @@ export class PaymentService {
                         const synced = await this.syncSubscription(session.subscription as string, {
                             userId,
                             notifyPlanChange: false,
+                            eventId: event.id,
                         });
                         if (synced) {
                             await notifyPurchaseConfirmed(synced.user, {
@@ -398,7 +399,7 @@ export class PaymentService {
                                     ? formatMoney(session.amount_total, session.currency ?? 'brl')
                                     : null,
                                 nextRenewal: synced.periodEnd,
-                            });
+                            }, { idempotencyKey: session.id });
                         }
                     }
                     break;
@@ -407,14 +408,14 @@ export class PaymentService {
                 case 'customer.subscription.updated':
                 case 'customer.subscription.deleted': {
                     const subscription = event.data.object as Stripe.Subscription;
-                    await this.syncSubscription(subscription.id);
+                    await this.syncSubscription(subscription.id, { eventId: event.id });
                     break;
                 }
                 case 'invoice.payment_succeeded':
                 case 'invoice.payment_failed': {
                     const invoice = event.data.object as Stripe.Invoice;
                     const subId = getInvoiceSubscriptionId(invoice);
-                    const synced = subId ? await this.syncSubscription(subId) : null;
+                    const synced = subId ? await this.syncSubscription(subId, { eventId: event.id }) : null;
                     await this.notifyInvoice(event.type, invoice, synced);
                     break;
                 }
@@ -489,7 +490,7 @@ export class PaymentService {
             await notifyPaymentFailed(user, {
                 amount: typeof invoice.amount_due === 'number' ? formatMoney(invoice.amount_due, currency) : null,
                 nextAttempt: invoice.next_payment_attempt ? new Date(invoice.next_payment_attempt * 1000) : null,
-            });
+            }, { idempotencyKey: `${invoice.id}:${invoice.attempt_count}` });
             return;
         }
 
@@ -506,7 +507,7 @@ export class PaymentService {
             paidAt: new Date(paidAtSeconds * 1000),
             nextRenewal: synced?.periodEnd ?? null,
             invoiceUrl: invoice.hosted_invoice_url ?? null,
-        });
+        }, { idempotencyKey: invoice.id });
     }
 
     // Mirrors the Stripe subscription into our DB. Returns the affected user
@@ -518,7 +519,8 @@ export class PaymentService {
     // one wrote, and the last to run always writes the newest Stripe state.
     private async syncSubscription(
         subscriptionId: string,
-        options: { userId?: string; notifyPlanChange?: boolean } = {},
+        // eventId: the webhook event being processed, the e-mail's idempotency key.
+        options: { userId?: string; notifyPlanChange?: boolean; eventId?: string } = {},
     ) {
         const userId = options.userId ?? await this.findSubscriptionOwner(subscriptionId);
         if (!userId) {
@@ -601,7 +603,7 @@ export class PaymentService {
                 toPlan: result.plan,
                 kind: 'changed',
                 effectiveAt: null,
-            });
+            }, { idempotencyKey: options.eventId });
         }
 
         return result;
