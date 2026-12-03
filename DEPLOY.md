@@ -4,6 +4,68 @@ Tudo o que precisa ser **criado ou configurado por você** para colocar o Mestre
 
 Atualizado em 2026-12-02.
 
+## Situação atual
+
+**Pronto:**
+
+- Conta AWS pessoal `416113247428` ("Hello World"), usuário IAM `dereklamego` e perfil `mestredocs` na CLI. A conta já está no **Paid plan**, com limite de gasto de US$ 20 por mês.
+- **Região do deploy: `us-east-2` (Ohio).** É a região do projeto na AWS. As outras regiões são bloqueadas pela SCP da organização (veja o histórico, em 2026-12-02).
+- Alerta de custo `mestredocs-mensal` (US$ 5 por mês).
+- Domínio `mestredocs.com.br` registrado e com DNS delegado ao Route 53.
+- Certificado `mestredocs.com.br` + `*.mestredocs.com.br` emitido no ACM em **us-east-2**, usado pela API.
+- Neon: projeto `mestredocs` (`hidden-glitter-93797556`) em us-east-1, com as branches `production` e `development`. As migrations foram aplicadas nas duas e testadas. Ohio e Virginia ficam a ~12 ms de distância, o que não pesa.
+- Role OIDC `mestredocs-github-deploy`, criada pela stack `mestredocs-github-oidc` em us-east-2.
+- GitHub: branch `develop` criada e Environments `development` e `production` criados, cada um aceitando só a sua branch.
+- Nos dois Environments:
+  - secrets `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` e `SERVERLESS_ACCESS_KEY`;
+  - variáveis `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`, `FRONTEND_URL`, `API_DOMAIN`, `COOKIE_DOMAIN` e `EMAIL_FROM`.
+- Só no `development`: as chaves de teste do Stripe (`STRIPE_SECRET_KEY` e `STRIPE_PUBLIC_KEY`).
+
+**Próximos passos, em ordem:**
+
+1. Commit e push das mudanças de região. Depois, abrir o pull request `feature/redesign-site` → `develop`. O merge faz o primeiro deploy de dev (passo 10). **Nada mais impede o deploy do backend de dev.**
+2. Depois do merge na `develop`: configurar o Amplify (passo 9) **em us-east-2**, só com `dev.` → `develop`. A `main` entra junto com prod.
+3. Criar o webhook de teste no Stripe apontando para `https://api-dev.mestredocs.com.br/api/payments/webhook` (passo 5.2) e gravar `STRIPE_WEBHOOK_SECRET` em dev.
+4. Configurar o Resend (passo 6) e gravar `RESEND_API_KEY`.
+5. Configurar o Google (passo 7), se quiser login com Google.
+6. Renomear a conta do Stripe de "GeraDoc" para MestreDocs (passo 5.1).
+7. Para prod: as chaves live do Stripe, o webhook live e os 6 `STRIPE_PRICE_*` (passo 5.3).
+8. Segurança: ativar MFA no root e no usuário `dereklamego`.
+9. Limpeza:
+    - apagar no Neon o projeto antigo `fragrant-snow-73713660`;
+    - opcionalmente, apagar o certificado antigo em us-east-1 (`527cd2fd-...`), que não é mais usado.
+
+Para gravar um secret sem que o valor apareça no chat, use o `gh` logado na conta pessoal. O comando pede o valor no terminal:
+
+```bash
+gh auth switch --user dereklamego
+gh secret set NOME --env development -R dereklamego/geradoc
+gh auth switch --user dereklamego-tld   # volta para a conta da empresa
+```
+
+## Histórico
+
+Registro do que foi feito, do mais recente para o mais antigo.
+
+**2026-12-02**
+
+- `SERVERLESS_ACCESS_KEY` gravado nos dois Environments.
+- Conta criada no Serverless (org `dereklamegouokp`). A org entrou no `backend/serverless.yml`.
+- **Região trocada de us-east-1 para us-east-2.**
+  - A conta foi criada no novo modelo de "projetos" da AWS (Free plan). Ele cria uma Organization com três contas: Management `726921318233`, Identity Delegated Admin `231469974836` e o projeto Hello World `416113247428`.
+  - A SCP `AdvancedModeRegionRestrictionSecurityControlPolicy` (`p-w6mdfeht`) só libera, em us-east-1 e us-west-2, os serviços globais (IAM, Route 53, ACM, CloudFront, Budgets...). Lambda, CloudFormation, API Gateway, S3 e Amplify só funcionam em **us-east-2**.
+  - Optamos por mudar o deploy para us-east-2 em vez de editar a policy, porque a AWS pode recriá-la.
+  - Mudaram: `backend/serverless.yml` (`provider.region`), `.github/workflows/deploy.yml`, `infra/github-oidc-role.yml`, `backend/README.md` e este arquivo.
+- Upgrade da conta para o Paid plan, com limite de gasto de US$ 20 por mês. O upgrade não tem custo, e os créditos de US$ 100 continuam valendo.
+- Certificado ACM pedido em us-east-2 e emitido (validação DNS reaproveitada).
+- Role OIDC criada (stack `mestredocs-github-oidc`, us-east-2). `AWS_DEPLOY_ROLE_ARN` gravado nos dois Environments.
+- Environments `development` e `production` criados no GitHub, com secrets e variáveis (lista em "Situação atual"). Os valores foram gravados direto do Neon e do `openssl`, sem passar pelo chat.
+- Neon recriado em us-east-1 (`hidden-glitter-93797556`), com as branches `production` e `development`. As 8 migrations foram aplicadas nas duas. Teste ponta a ponta em dev: `/health` ok e cadastro com HTTP 201.
+- DNS delegado ao Route 53 (zona `Z065449639G1PABM04JBS`) e certificado em us-east-1 emitido. Esse certificado acabou sem uso por causa da troca de região.
+- Conta AWS pessoal, usuário IAM, perfil `mestredocs` e alerta de custo de US$ 5 criados. Domínio registrado no Registro.br.
+- Branches `feature/redesign-site` e `develop` enviadas ao GitHub. O CI passou.
+- Antes disso: nova marca MestreDocs (logo Monograma), CI/CD com GitHub Actions, ambientes dev e prod, e limpeza de `.md` antigos.
+
 ## Ambientes
 
 | | **dev** | **prod** |
@@ -28,7 +90,7 @@ Cada ambiente tem o próprio nome de cookie, definido no `backend/serverless.yml
 ```
 Navegador ──▶ Amplify Hosting (1 app, 2 branches)    dev.mestredocs.com.br  /  app.mestredocs.com.br
      │
-     └──────▶ API Gateway + Lambda (Fastify)        api-dev.mestredocs.com.br  /  api.mestredocs.com.br   [AWS us-east-1, conta pessoal]
+     └──────▶ API Gateway + Lambda (Fastify)        api-dev.mestredocs.com.br  /  api.mestredocs.com.br   [AWS us-east-2, conta pessoal]
                      │
                      ▼
               Neon Postgres (1 projeto, 2 branches)                                                      [AWS us-east-1, conta Neon]
@@ -52,9 +114,9 @@ Stripe (pagamentos) · Resend (e-mails) · Google (login) · GitHub Actions (CI/
 
 - [x] Criar a conta AWS (Free plan, US$ 100 em créditos).
 - [ ] Ativar MFA no usuário root.
-- [ ] Billing → Budgets: criar um alerta de US$ 5 por mês.
-- [ ] Criar um usuário IAM (ou IAM Identity Center) para o dia a dia. Não usar o root.
-- [ ] Configurar a CLI nesta máquina com um perfil separado (região `us-east-1`):
+- [x] Billing → Budgets: criar um alerta de US$ 5 por mês.
+- [x] Criar um usuário IAM (ou IAM Identity Center) para o dia a dia. Não usar o root.
+- [x] Configurar a CLI nesta máquina com um perfil separado (região `us-east-2`):
 
 ```bash
 aws configure --profile mestredocs
@@ -67,19 +129,19 @@ O `backend/serverless.yml` faz deploy **sempre** com o perfil `mestredocs`, para
 
 O login usa cookie `httpOnly`, que só funciona com o site e a API no mesmo domínio raiz. **Sem domínio próprio, o login não funciona fora da sua máquina.**
 
-- [ ] Registrar `mestredocs.com.br` no [Registro.br](https://registro.br).
-- [ ] Na AWS (conta pessoal), criar uma **Hosted Zone** no Route 53 para `mestredocs.com.br`.
-- [ ] No Registro.br, trocar os servidores DNS do domínio pelos 4 servidores `ns-...awsdns...` que a Hosted Zone mostra. A propagação leva de minutos a algumas horas.
-- [ ] No ACM (Certificate Manager), **na região `us-east-1`**, pedir um certificado público com os nomes `mestredocs.com.br` e `*.mestredocs.com.br`, com validação por DNS. Clique em "Create records in Route 53" e espere ficar "Issued". Esse certificado cobre `api.` e `api-dev.`.
+- [x] Registrar `mestredocs.com.br` no [Registro.br](https://registro.br).
+- [x] Na AWS (conta pessoal), criar uma **Hosted Zone** no Route 53 para `mestredocs.com.br`.
+- [x] No Registro.br, trocar os servidores DNS do domínio pelos 4 servidores `ns-...awsdns...` que a Hosted Zone mostra. A propagação leva de minutos a algumas horas.
+- [x] No ACM (Certificate Manager), **na região `us-east-2`** (a mesma da API), pedir um certificado público com os nomes `mestredocs.com.br` e `*.mestredocs.com.br`, com validação por DNS. Clique em "Create records in Route 53" e espere ficar "Issued". Esse certificado cobre `api.` e `api-dev.`.
 
 Os domínios do site (`app.` e `dev.`) são configurados direto no Amplify (passo 9), que cria os próprios certificados.
 
 ## 3. Banco de dados (Neon)
 
 - [x] Criar a conta no [Neon](https://neon.com).
-- [ ] Criar um projeto `mestredocs` na região **AWS US East 1 (N. Virginia)**.
-- [ ] Branches: a branch principal (normalmente `production`) é o banco de **prod**. Crie uma branch `development` a partir dela (ou use a que o Neon já cria) para **dev**. O plano Free permite até 10 branches por projeto.
-- [ ] Para **cada** branch, em "Connect", copiar as duas connection strings:
+- [x] Criar um projeto `mestredocs` na região **AWS US East 1 (N. Virginia)**.
+- [x] Branches: a branch principal (normalmente `production`) é o banco de **prod**. Crie uma branch `development` a partir dela (ou use a que o Neon já cria) para **dev**. O plano Free permite até 10 branches por projeto.
+- [x] Para **cada** branch, em "Connect", copiar as duas connection strings:
   - **Pooled** (host com `-pooler`): é a `DATABASE_URL`. Acrescente `&pgbouncer=true&connection_limit=1` no fim.
   - **Direta** (mesmo host, sem `-pooler`): é a `DIRECT_URL`, usada só pelas migrations.
 
@@ -96,7 +158,7 @@ As migrations são aplicadas automaticamente em cada deploy (`prisma migrate dep
 
 ## 4. Segredo do JWT
 
-- [ ] Gerar **dois** valores diferentes, um por ambiente, e guardar como `JWT_SECRET` em cada um:
+- [x] Gerar **dois** valores diferentes, um por ambiente, e guardar como `JWT_SECRET` em cada um:
 
 ```bash
 openssl rand -base64 48
@@ -187,21 +249,21 @@ aws cloudformation deploy \
   --template-file infra/github-oidc-role.yml \
   --stack-name mestredocs-github-oidc \
   --capabilities CAPABILITY_NAMED_IAM \
-  --profile mestredocs --region us-east-1
+  --profile mestredocs --region us-east-2
 
 aws cloudformation describe-stacks --stack-name mestredocs-github-oidc \
-  --query "Stacks[0].Outputs" --profile mestredocs --region us-east-1
+  --query "Stacks[0].Outputs" --profile mestredocs --region us-east-2
 ```
 
 O valor `RoleArn` da saída vai na variável `AWS_DEPLOY_ROLE_ARN` dos dois ambientes. Se o repositório mudar de nome, ajuste o parâmetro `GitHubRepository` do template e rode o comando de novo.
 
 ### 8.2 Serverless Framework
 
-- [ ] Criar conta gratuita em [app.serverless.com](https://app.serverless.com) e gerar uma "Access Key": é o `SERVERLESS_ACCESS_KEY`. A versão 4 do framework exige isso no CI.
+- [x] Criar conta gratuita em [app.serverless.com](https://app.serverless.com) (org `dereklamegouokp`, já no `serverless.yml`) e gerar uma "Access Key" (Settings → Access Keys): é o `SERVERLESS_ACCESS_KEY`. A versão 4 do framework exige isso no CI.
 
 ### 8.3 Branch `develop`
 
-- [ ] Criar a branch a partir da `main` e enviá-la ao GitHub:
+- [x] Criar a branch a partir da `main` e enviá-la ao GitHub:
 
 ```bash
 git checkout main && git pull
@@ -213,9 +275,9 @@ git push -u origin develop
 
 ### 8.4 Environments no GitHub
 
-- [ ] Em Settings → Environments, criar `development` e `production`.
-- [ ] Em "Deployment branches": `development` só aceita a `develop`; `production` só aceita a `main`. Opcional: em `production`, exigir aprovação manual em "Required reviewers".
-- [ ] Cadastrar dentro de cada ambiente:
+- [x] Em Settings → Environments, criar `development` e `production`.
+- [x] Em "Deployment branches": `development` só aceita a `develop`; `production` só aceita a `main`. Opcional: em `production`, exigir aprovação manual em "Required reviewers".
+- [ ] Cadastrar dentro de cada ambiente (veja em "Situação atual" o que já está gravado):
 
 **Secrets** (valores sensíveis):
 
@@ -249,8 +311,11 @@ O deploy recusa qualquer conta AWS diferente de `AWS_ACCOUNT_ID`. Se `API_DOMAIN
 
 Um único app no Amplify, com uma branch por ambiente.
 
-- [ ] No console da AWS (conta pessoal, `us-east-1`): Amplify → "Deploy an app" → GitHub → repositório `geradoc`, branch `main`. O Amplify usa o `amplify.yml` da raiz.
-- [ ] No mesmo app, "Add branch" → `develop`.
+**Ordem:** crie o app só depois que a `develop` tiver o `amplify.yml` e a marca nova, ou seja, depois do merge do PR `feature/redesign-site`. Conecte **só a `develop`** primeiro. A `main` entra quando dev estiver validado. Conectar a `main` antes publica o site antigo em `app.mestredocs.com.br`.
+
+- [ ] Antes de começar, confira que o navegador está logado no GitHub com a conta **pessoal** (`dereklamego`). O Amplify instala o GitHub App na conta logada.
+- [ ] No console da AWS (conta pessoal, região **Ohio / `us-east-2`**): Amplify → "Deploy an app" → GitHub → repositório `geradoc`, branch **`develop`**. O Amplify usa o `amplify.yml` da raiz.
+- [ ] Mais tarde, quando for para prod: no mesmo app, "Add branch" → `main`.
 - [ ] Em "Environment variables", criar `VITE_API_URL` com valor por branch:
   - `main`: `https://api.mestredocs.com.br/api`
   - `develop`: `https://api-dev.mestredocs.com.br/api`
@@ -259,7 +324,7 @@ Um único app no Amplify, com uma branch por ambiente.
   - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`
   - Target: `/index.html`
   - Type: `200 (Rewrite)`
-- [ ] Em "Custom domains", adicionar `mestredocs.com.br` e mapear os subdomínios: `app` → branch `main` e `dev` → branch `develop`. Com a zona no Route 53, o Amplify cria os registros e os certificados sozinho.
+- [ ] Em "Custom domains", adicionar `mestredocs.com.br` e mapear os subdomínios: `dev` → branch `develop` agora e, quando a `main` entrar, `app` → branch `main`. Com a zona no Route 53, o Amplify cria os registros e os certificados sozinho.
 - [ ] Opcional: em "Access control", proteger a branch `develop` com usuário e senha, para o ambiente de dev não ficar aberto ao público.
 
 ## 10. Primeiro deploy

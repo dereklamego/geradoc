@@ -53,7 +53,7 @@ NODE_ENV=development
 
 # Cookie de autenticação (opcionais — defaults servem para dev local)
 # COOKIE_SAMESITE=lax    # lax (default) | strict | none (obrigatório em prod com front/back em subdomínios distintos)
-# COOKIE_DOMAIN=         # ex.: ".geradoc.com.br" em produção
+# COOKIE_DOMAIN=         # ex.: ".mestredocs.com.br" em produção
 
 # E-mails transacionais via Resend (opcionais — sem eles o e-mail é apenas logado como não enviado)
 # RESEND_API_KEY=        # chave da API do Resend
@@ -176,16 +176,16 @@ O backend já está preparado para rodar como função serverless: `src/handler.
 O front (Amplify) e o back (Lambda) ficam em domínios de infraestrutura totalmente diferentes por padrão (`*.amplifyapp.com` e `*.execute-api.<region>.amazonaws.com`) — **sem relação alguma entre si**. Como a autenticação usa cookie `httpOnly` (nome em `AUTH_COOKIE_NAME`: `mestredocs_token` por padrão, `mestredocs_dev_token` em dev), o navegador só envia esse cookie entre domínios que compartilham o mesmo domínio raiz (eTLD+1).
 
 Por isso, antes de testar o fluxo de login integrado entre Amplify e Lambda, é necessário:
-1. Ter um domínio próprio (ex.: `geradoc.com.br`) com Hosted Zone no **Route 53**.
-2. Configurar o Amplify com domínio custom em `app.geradoc.com.br`.
-3. Configurar o API Gateway com domínio custom em `api.geradoc.com.br`.
+1. Ter um domínio próprio (ex.: `mestredocs.com.br`) com Hosted Zone no **Route 53**.
+2. Configurar o Amplify com domínio custom em `app.mestredocs.com.br`.
+3. Configurar o API Gateway com domínio custom em `api.mestredocs.com.br`.
 
 Sem isso, dá para testar a API isoladamente (Swagger em `/docs`, Postman, `curl`), mas não o login via navegador entre os dois domínios.
 
 ### 7.2 Domínio custom do API Gateway
 
 O `serverless.yml` já traz o plugin [`serverless-domain-manager`](https://github.com/amplify-education/serverless-domain-manager) configurado. Requisitos antes do primeiro deploy:
-- Um certificado ACM válido para `api.geradoc.com.br`, **emitido na mesma região** do `provider.region` (`us-east-1`).
+- Um certificado ACM válido para `api.mestredocs.com.br`, **emitido na mesma região** do `provider.region` (`us-east-2`).
 - A variável `API_DOMAIN` setada (veja abaixo).
 
 O deploy usa sempre o perfil `mestredocs` da AWS CLI (`provider.profile` no `serverless.yml`), a conta AWS pessoal do projeto, para nunca cair em outra conta configurada na máquina. Para usar outro perfil de propósito, exporte `AWS_DEPLOY_PROFILE`.
@@ -211,16 +211,16 @@ Todo o Fastify roda numa única função (`api`), atrás de uma rota catch-all d
 O `serverless.yml` repassa estas variáveis do shell/CI para o Lambda via `${env:VAR}`. Configure-as no seu pipeline de CI/CD (ou exporte localmente antes de rodar `serverless deploy`) — **não** commite secrets no `serverless.yml`:
 
 ```env
-API_DOMAIN=api.geradoc.com.br
+API_DOMAIN=api.mestredocs.com.br
 NODE_ENV=production
 DATABASE_URL="postgresql://usuario:senha@host:5432/geradoc?schema=public"
 JWT_SECRET="segredo_de_producao"
-FRONTEND_URL="https://app.geradoc.com.br"
+FRONTEND_URL="https://app.mestredocs.com.br"
 STRIPE_PUBLIC_KEY="pk_live_..."
 STRIPE_SECRET_KEY="sk_live_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
 COOKIE_SAMESITE=none
-COOKIE_DOMAIN=.geradoc.com.br
+COOKIE_DOMAIN=.mestredocs.com.br
 RESEND_API_KEY="re_..."
 EMAIL_FROM="MestreDocs <cobranca@seudominio.com.br>"
 GOOGLE_CLIENT_ID="1234-abc.apps.googleusercontent.com"
@@ -235,5 +235,5 @@ Pré-visualização dos e-mails transacionais (apenas fora de produção): `http
 No console do Amplify, em **Environment variables** do app:
 
 ```env
-VITE_API_URL=https://api.geradoc.com.br/api
+VITE_API_URL=https://api.mestredocs.com.br/api
 ```

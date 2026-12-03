@@ -1,3 +1,5 @@
+# Serverless Framework v4 dashboard organization (auth via SERVERLESS_ACCESS_KEY in CI)
+org: dereklamegouokp
 service: mestredocs-backend
 
 frameworkVersion: '4'
@@ -24,7 +26,7 @@ custom:
 provider:
   name: aws
   runtime: nodejs22.x
-  region: us-east-1
+  region: us-east-2   # home region of the AWS project (us-east-1 is blocked by the account SCP)
   # Always deploy with the personal AWS profile, never with whatever the
   # default credentials happen to be. Override only on purpose:
   # AWS_PROFILE=outro npx serverless deploy --aws-profile outro

@@ -40,7 +40,7 @@ jobs:
       run:
         working-directory: backend
     env:
-      AWS_REGION: us-east-1
+      AWS_REGION: us-east-2
       STAGE: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +63,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: us-east-1
+          aws-region: us-east-2
 
       # Safety net: refuse to deploy into any account other than the project's.
       - name: Check AWS account
@@ -81,7 +81,7 @@ jobs:
           aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID" --profile mestredocs
           aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY" --profile mestredocs
           aws configure set aws_session_token "$AWS_SESSION_TOKEN" --profile mestredocs
-          aws configure set region us-east-1 --profile mestredocs
+          aws configure set region us-east-2 --profile mestredocs
 
       - name: Apply database migrations
         run: npx prisma migrate deploy

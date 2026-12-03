@@ -7,7 +7,7 @@
 #     --template-file infra/github-oidc-role.yml \
 #     --stack-name mestredocs-github-oidc \
 #     --capabilities CAPABILITY_NAMED_IAM \
-#     --profile mestredocs --region us-east-1
+#     --profile mestredocs --region us-east-2
 #
 # Then copy the RoleArn output into the GitHub variable AWS_DEPLOY_ROLE_ARN.
 AWSTemplateFormatVersion: '2010-09-09'
