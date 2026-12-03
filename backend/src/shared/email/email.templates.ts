@@ -133,7 +133,7 @@ function renderHtml(a: LayoutArgs): string {
     <tr><td align="center" style="padding:32px 16px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
         <tr><td style="padding:0 4px 18px;">
-          <span style="font-family:${FONT_DISPLAY};font-size:24px;font-weight:800;letter-spacing:-0.3px;color:${COLOR.navy};">Gera<span style="color:${COLOR.green};">Doc</span></span>
+          <span style="font-family:${FONT_DISPLAY};font-size:24px;font-weight:800;letter-spacing:-0.3px;color:${COLOR.navy};">MestreDocs</span>
         </td></tr>
         <tr><td style="background:${COLOR.card};border:1px solid ${COLOR.border};border-top:4px solid ${accent};border-radius:14px;padding:32px 30px;">
           <h1 style="margin:0 0 16px;font-family:${FONT_DISPLAY};font-size:22px;line-height:1.3;font-weight:800;color:${COLOR.navy};">${escapeHtml(a.title)}</h1>
