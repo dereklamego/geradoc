@@ -52,6 +52,7 @@ Registro do que foi feito, do mais recente para o mais antigo.
 - PR #2 (`feature/redesign-site` → `develop`) mergeado. O primeiro deploy de dev (run `47018744643`) passou pelo login OIDC, pela checagem da conta e pelas migrations no Neon, mas falhou no Serverless em dois pontos:
   1. A role não podia gravar o parâmetro `/serverless-framework/deployment/s3-bucket` no SSM. Corrigido no `infra/github-oidc-role.yml` com `ssm:PutParameter`, `DeleteParameter` e `AddTagsToResource`, só nesse prefixo. A stack já foi atualizada na AWS.
   2. O `serverless-domain-manager` procurava uma API REST (`ApiGatewayRestApi`), mas o backend usa HTTP API. Corrigido com `apiType: http` (e TLS 1.2) em `custom.customDomain` no `backend/serverless.yml`.
+  3. Com essas duas correções, a stack `mestredocs-backend-dev` foi criada (CREATE_COMPLETE), mas a Lambda dava erro 500 ao iniciar: `ERR_REQUIRE_ESM`, porque a `jose` (usada no login com Google e no middleware de auth) só existe como ES Module e o bundle é CommonJS. Corrigido com o `backend/tsup.config.ts`, que embute a `jose` no bundle (`noExternal`). Testado localmente com `--no-experimental-require-module`: `/health` respondeu 200.
 - As correções foram para a branch `fix/deploy-dev`, com PR para a `develop`.
 
 **2026-12-02**
