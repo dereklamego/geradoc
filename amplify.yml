@@ -1,8 +1,8 @@
 # Build settings for AWS Amplify Hosting (frontend only).
 # Amplify builds and publishes the site on every push to main.
 # VITE_API_URL comes from Amplify → Hosting → Environment variables.
-# SPA rewrite (all routes → /index.html) is set in Amplify → Rewrites and redirects;
-# see DEPLOY.md.
+# The Amplify console has no SPA rewrite option: the build itself writes
+# index.html at every route (see vite-spa-routes.ts).
 version: 1
 frontend:
   phases:
