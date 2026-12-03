@@ -9,9 +9,19 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { DowngradeDialog } from "@/components/subscription/DowngradeDialog";
 import { SubscriptionStatusCard } from "@/components/subscription/SubscriptionStatusCard";
-import { isDowngrade, PlanId, toPlanId } from "@/lib/plans";
+import { BillingCycle, PLANS, PlanId, planChoice, toPlanId } from "@/lib/plans";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
-type BillingCycle = "monthly" | "quarterly" | "yearly";
+const PAID_STATUSES = ["active", "trialing", "past_due"];
 
 const cycleLabels: Record<BillingCycle, string> = {
   monthly: "Mensal",
@@ -46,11 +56,39 @@ const Subscription = () => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [changingTo, setChangingTo] = useState<string | null>(null);
   const [downgradeTarget, setDowngradeTarget] = useState<PlanId | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<PlanId | null>(null);
   const [pendingActivation, setPendingActivation] = useState(false);
   const handledQueryRef = useRef(false);
 
   const currentPlanId = toPlanId(user?.plan);
   const hasPaidPlan = currentPlanId !== 'FREE';
+
+  // A paid Stripe subscription changes plan on that subscription
+  // (/payments/change-plan), never through a new checkout.
+  const subscription = user?.subscription;
+  const stripeManaged = !!subscription && PAID_STATUSES.includes(subscription.status) && hasPaidPlan;
+  const currentCycle: BillingCycle | null = stripeManaged ? subscription?.billingCycle ?? null : null;
+
+  // Open the page on the subscriber's own cycle.
+  const cycleInitRef = useRef(false);
+  useEffect(() => {
+    if (cycleInitRef.current || !currentCycle) return;
+    cycleInitRef.current = true;
+    setBillingCycle(currentCycle);
+  }, [currentCycle]);
+
+  const choiceFor = (planId: PlanId) =>
+    planChoice({ plan: currentPlanId, cycle: currentCycle }, { plan: planId, cycle: billingCycle });
+
+  const actionFor = (planId: PlanId) => {
+    const choice = choiceFor(planId);
+    if (choice === "current") return planId === "FREE" ? "Plano Atual" : "Plano Ativo";
+    if (planId === currentPlanId) {
+      return choice === "upgrade" ? `Mudar para ${cycleLabels[billingCycle].toLowerCase()}` : `Agendar ${cycleLabels[billingCycle].toLowerCase()}`;
+    }
+    if (choice === "downgrade") return "Fazer downgrade";
+    return hasPaidPlan ? "Fazer upgrade" : "Assinar agora";
+  };
 
   // Handle Stripe Checkout return (success/canceled query params)
   useEffect(() => {
@@ -104,8 +142,8 @@ const Subscription = () => {
         "Marca d'água MestreDocs",
         "Modelos básicos",
       ],
-      current: currentPlanId === "FREE",
-      action: currentPlanId === "FREE" ? "Plano Atual" : "Fazer downgrade",
+      current: choiceFor("FREE") === "current",
+      action: actionFor("FREE"),
       popular: false,
     },
     {
@@ -123,15 +161,8 @@ const Subscription = () => {
         "Suporte prioritário",
       ],
       popular: true,
-      current: currentPlanId === "PROFISSIONAL",
-      action:
-        currentPlanId === "PROFISSIONAL"
-          ? "Plano Ativo"
-          : isDowngrade(currentPlanId, "PROFISSIONAL")
-            ? "Fazer downgrade"
-            : hasPaidPlan
-              ? "Fazer upgrade"
-              : "Assinar agora",
+      current: choiceFor("PROFISSIONAL") === "current",
+      action: actionFor("PROFISSIONAL"),
     },
     {
       id: "EMPRESARIAL",
@@ -149,17 +180,40 @@ const Subscription = () => {
         "Gerente de conta dedicado",
       ],
       popular: false,
-      current: currentPlanId === "EMPRESARIAL",
-      action:
-        currentPlanId === "EMPRESARIAL"
-          ? "Plano Ativo"
-          : hasPaidPlan
-            ? "Fazer upgrade"
-            : "Assinar agora",
+      current: choiceFor("EMPRESARIAL") === "current",
+      action: actionFor("EMPRESARIAL"),
     },
   ];
 
+  // Downgrade (confirmed in DowngradeDialog) or upgrade (confirmed in the
+  // upgrade dialog) of a paid Stripe subscription.
+  const changeStripePlan = async (planId: PlanId) => {
+    setChangingTo(planId);
+    try {
+      const result = await api.payments.changePlan(planId, billingCycle);
+      await fetchMe();
+      const fmt = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+      if (result.kind === 'upgraded') {
+        toast.success(`Plano ${PLANS[planId].label} ativado! A diferença proporcional foi cobrada no seu cartão.`);
+      } else if (result.kind === 'scheduled') {
+        toast.success(`Troca para ${PLANS[planId].label} (${cycleLabels[billingCycle].toLowerCase()}) agendada para ${fmt(result.effectiveAt)}.`);
+      } else if (result.kind === 'cancel-scheduled') {
+        toast.success(`Assinatura cancelada. Você mantém o plano até ${fmt(result.effectiveAt)}.`);
+      } else {
+        toast.success('Plano mantido.');
+      }
+    } catch (err) {
+      const e = err as { body?: { message?: string }; message?: string };
+      toast.error(e?.body?.message || e?.message || 'Erro ao alterar plano.');
+    } finally {
+      setChangingTo(null);
+      setDowngradeTarget(null);
+      setUpgradeTarget(null);
+    }
+  };
+
   const applyPlanChange = async (planId: PlanId) => {
+    if (stripeManaged) return changeStripePlan(planId);
     setChangingTo(planId);
     try {
       const result = await api.auth.changePlan(planId);
@@ -190,13 +244,19 @@ const Subscription = () => {
   };
 
   const handleSubscribe = (planId: PlanId) => {
-    if (planId === currentPlanId) return;
-    if (isDowngrade(currentPlanId, planId)) {
-      // Downgrade — local lazy flow with confirmation modal
+    const choice = choiceFor(planId);
+    if (choice === "current") return;
+    if (choice === "downgrade") {
+      // Confirmation modal; applied at the end of the period.
       setDowngradeTarget(planId);
       return;
     }
-    // Upgrade (paid) — go to Stripe Checkout
+    // Upgrade: subscribers change the existing subscription (confirm first,
+    // it charges now); everyone else goes to Stripe Checkout.
+    if (stripeManaged) {
+      setUpgradeTarget(planId);
+      return;
+    }
     startCheckout(planId);
   };
 
@@ -324,11 +384,37 @@ const Subscription = () => {
           currentPlan={currentPlanId}
           targetPlan={downgradeTarget}
           monthlyUsage={user?.billing?.monthlyUsage ?? 0}
-          currentPeriodEnd={user?.billing?.currentPeriodEnd ?? new Date(Date.now() + 30 * 86400000).toISOString()}
+          currentPeriodEnd={(stripeManaged ? subscription?.currentPeriodEnd : user?.billing?.currentPeriodEnd) ?? new Date(Date.now() + 30 * 86400000).toISOString()}
           onConfirm={() => applyPlanChange(downgradeTarget)}
           confirming={changingTo === downgradeTarget}
         />
       )}
+
+      <AlertDialog open={!!upgradeTarget} onOpenChange={(open) => !open && changingTo === null && setUpgradeTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {upgradeTarget && `Mudar para ${PLANS[upgradeTarget].label} (${cycleLabels[billingCycle].toLowerCase()})?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              A mudança vale agora. Cobramos hoje, no cartão da assinatura, só a diferença proporcional
+              ao tempo que falta no período atual. As próximas cobranças já vêm com o novo valor.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={changingTo !== null}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={changingTo !== null}
+              onClick={(e) => {
+                e.preventDefault();
+                if (upgradeTarget) changeStripePlan(upgradeTarget);
+              }}
+            >
+              {changingTo ? 'Processando...' : 'Confirmar e pagar a diferença'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

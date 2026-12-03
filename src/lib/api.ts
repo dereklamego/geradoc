@@ -35,6 +35,7 @@ export interface BackendUser {
         status: string;
         currentPeriodEnd: string;
         cancelAtPeriodEnd: boolean;
+        billingCycle?: 'monthly' | 'quarterly' | 'yearly' | null;
     } | null;
 }
 
@@ -245,6 +246,22 @@ export const api = {
 
         cancelSubscription: () =>
             apiFetch<{ message: string }>('/payments/cancel-subscription', { method: 'POST' }),
+
+        // Plan/cycle change of an existing subscription: upgrade now (prorated
+        // charge), downgrade at period end, FREE = cancel at period end.
+        changePlan: (plan: 'FREE' | 'PROFISSIONAL' | 'EMPRESARIAL', billingCycle: string) =>
+            apiFetch<
+                | { kind: 'noop' }
+                | { kind: 'upgraded'; plan: string }
+                | { kind: 'scheduled'; plan: string; effectiveAt: string }
+                | { kind: 'cancel-scheduled'; effectiveAt: string }
+            >('/payments/change-plan', {
+                method: 'POST',
+                body: JSON.stringify({ plan, billingCycle }),
+            }),
+
+        cancelScheduledChange: () =>
+            apiFetch<{ plan: string }>('/payments/scheduled-change', { method: 'DELETE' }),
     },
 
     clients: {

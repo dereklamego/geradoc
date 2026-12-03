@@ -55,6 +55,27 @@ export function isDowngrade(current: PlanId, target: PlanId): boolean {
     return PLANS[target].rank < PLANS[current].rank;
 }
 
+export type BillingCycle = 'monthly' | 'quarterly' | 'yearly';
+
+const CYCLE_MONTHS: Record<BillingCycle, number> = { monthly: 1, quarterly: 3, yearly: 12 };
+
+/**
+ * What choosing `target` means for someone on `current`. The cycle only
+ * counts when the current one is known (a paid Stripe subscription): then a
+ * longer cycle of the same plan is an upgrade and a shorter one a downgrade,
+ * as the backend decides in changeSubscriptionPlan.
+ */
+export function planChoice(
+    current: { plan: PlanId; cycle: BillingCycle | null },
+    target: { plan: PlanId; cycle: BillingCycle },
+): 'current' | 'upgrade' | 'downgrade' {
+    if (target.plan !== current.plan) {
+        return PLANS[target.plan].rank > PLANS[current.plan].rank ? 'upgrade' : 'downgrade';
+    }
+    if (target.plan === 'FREE' || !current.cycle || target.cycle === current.cycle) return 'current';
+    return CYCLE_MONTHS[target.cycle] > CYCLE_MONTHS[current.cycle] ? 'upgrade' : 'downgrade';
+}
+
 export function formatLimit(n: number | null): string {
     return n === null ? 'Ilimitado' : `${n}/mês`;
 }

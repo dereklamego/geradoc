@@ -24,6 +24,7 @@ export interface IUser {
         status: string;
         currentPeriodEnd: string;
         cancelAtPeriodEnd: boolean;
+        billingCycle?: 'monthly' | 'quarterly' | 'yearly' | null;
     } | null;
 }
 
