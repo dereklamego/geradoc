@@ -37,7 +37,7 @@ interface AuthState {
 interface AuthActions {
     login: (email: string, password: string) => Promise<void>;
     loginWithGoogle: (credential: string) => Promise<void>;
-    register: (name: string, email: string, password: string) => Promise<void>;
+    register: (name: string, email: string, password: string, captchaToken?: string) => Promise<void>;
     logout: () => Promise<void>;
     updateProfile: (data: Partial<IUser>) => void;
     fetchMe: () => Promise<void>;
@@ -96,10 +96,10 @@ export const useAppStore = create<AppStore>()(
                         }
                     },
 
-                    register: async (name: string, email: string, password: string) => {
+                    register: async (name: string, email: string, password: string, captchaToken?: string) => {
                         set({ loading: true }, false, 'auth/registerRequest');
                         try {
-                            const { user } = await api.auth.register(name, email, password);
+                            const { user } = await api.auth.register(name, email, password, captchaToken);
                             set({
                                 user: mapUser(user),
                                 isAuthenticated: true,

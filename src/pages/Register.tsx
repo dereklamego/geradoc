@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthActions, useIsAuthLoading } from '@/store/useAppStore';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,24 +8,34 @@ import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { TurnstileWidget, TurnstileHandle } from '@/components/auth/TurnstileWidget';
 import logoMark from '@/assets/logo-mark.svg';
 
 const Register = () => {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+    const [captchaEnabled, setCaptchaEnabled] = useState(false);
+    const turnstile = useRef<TurnstileHandle>(null);
     const { register } = useAuthActions();
     const isLoading = useIsAuthLoading();
     const navigate = useNavigate();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (captchaEnabled && !captchaToken) {
+            toast.error('Aguarde a verificação anti-robô terminar.');
+            return;
+        }
         try {
-            await register(name, email, password);
+            await register(name, email, password, captchaToken ?? undefined);
             toast.success('Conta criada com sucesso! Bem-vindo ao MestreDocs.');
             navigate('/app');
-        } catch (error: any) {
-            toast.error(error.message || 'Erro ao criar conta. Tente novamente.');
+        } catch (error) {
+            // The token was spent on this attempt: get a fresh one for the next.
+            turnstile.current?.reset();
+            toast.error((error as Error).message || 'Erro ao criar conta. Tente novamente.');
         }
     };
 
@@ -74,9 +84,10 @@ const Register = () => {
                                 required
                             />
                         </div>
+                        <TurnstileWidget ref={turnstile} onToken={setCaptchaToken} onEnabledChange={setCaptchaEnabled} />
                     </CardContent>
                     <CardFooter className="flex flex-col space-y-4">
-                        <Button className="w-full" type="submit" disabled={isLoading}>
+                        <Button className="w-full" type="submit" disabled={isLoading || (captchaEnabled && !captchaToken)}>
                             {isLoading ? 'Criando conta...' : 'Cadastrar'}
                         </Button>
                         <GoogleSignInButton mode="signup" redirectTo="/app" />

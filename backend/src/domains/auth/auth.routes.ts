@@ -8,6 +8,7 @@ import { PLAN_LIMITS, isDowngrade } from '../../shared/plans/limits.ts';
 import { prisma } from '../../shared/db/prisma.ts';
 import { setAuthCookie, clearAuthCookie } from '../../shared/http/cookies.ts';
 import { rateLimit, resetRateLimit } from '../../shared/http/middlewares/rate-limit.middleware.ts';
+import { requireHuman } from '../../shared/http/middlewares/turnstile.middleware.ts';
 import { notifyWelcome } from '../../shared/email/notifications.ts';
 import { verifyGoogleCredential } from './google.verifier.ts';
 import { env } from '../../config/env.ts';
@@ -28,6 +29,7 @@ const loginLimits = [
 ];
 const registerLimits = [
     rateLimit({ name: 'register:ip', max: 10, windowSeconds: 60 * 60, key: (r) => r.ip }),
+    requireHuman,
 ];
 
 const planSchema = z.object({
@@ -75,6 +77,8 @@ export async function authRoutes(app: FastifyInstance) {
                         email: { type: 'string', format: 'email' },
                         password: { type: 'string', minLength: 6 },
                         name: { type: 'string' },
+                        // Cloudflare Turnstile token; required when Turnstile is configured.
+                        captchaToken: { type: 'string', maxLength: 2048 },
                     },
                 },
             },
@@ -122,6 +126,7 @@ export async function authRoutes(app: FastifyInstance) {
     // Public config the login screen needs before the user is authenticated.
     app.get('/config', async () => ({
         googleClientId: env.GOOGLE_CLIENT_ID || null,
+        turnstileSiteKey: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     }));
 
     // Sign in / sign up with Google. The browser gets an ID token from Google
