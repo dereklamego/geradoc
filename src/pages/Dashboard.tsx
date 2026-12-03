@@ -1,159 +1,231 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useUser } from '@/store/useAppStore';
-import { Progress } from '@/components/ui/progress';
-import { Sparkles, Loader2 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Loader2, ArrowRight, UserPlus, ChartNoAxesCombined } from 'lucide-react';
 import {
-    Plus,
-    FileText,
-    TrendingUp,
-    AlertCircle,
-    FilePlus,
-} from 'lucide-react';
-import { useClients, useDocuments, useProfile } from '@/hooks/use-api';
+    buildDocumentTypeBreakdown,
+    buildMonthlyRevenue,
+    currentPeriod,
+    filterByPeriod,
+    previousPeriod,
+    summarize,
+} from '@/lib/dashboard-metrics';
+import { RevenueTrendChart } from '@/components/documents/RevenueTrendChart';
+import { DocumentTypeChart } from '@/components/reports/DocumentTypeChart';
+import { useClients, useDocuments } from '@/hooks/use-api';
+import { canUseReports, isFreePlan, monthlyLimitOf } from '@/lib/plans';
+
+const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+// Os três documentos que o MestreDocs faz. Cada atalho abre o gerador já no tipo.
+const START = [
+    { tipo: 'Orçamento', title: 'Orçamento', text: 'Antes do serviço: o preço para o cliente aprovar.' },
+    { tipo: 'OS', title: 'Ordem de serviço', text: 'Na hora do serviço: o que vai ser feito e quando.' },
+    { tipo: 'Recibo', title: 'Recibo', text: 'Depois do serviço: o comprovante do que foi pago.' },
+] as const;
+
+const TYPE_LABEL: Record<string, string> = { 'Orçamento': 'Orçamento', OS: 'Ordem de serviço', Recibo: 'Recibo' };
 
 const Dashboard = () => {
     const navigate = useNavigate();
-    const authUser = useUser();
+    // Única fonte do usuário: o store (atualizado por fetchMe). Não misturar com a
+    // resposta crua de /auth/me, que traz o plano em maiúsculas.
+    const user = useUser();
     const { data: clients = [], isLoading: isLoadingClients } = useClients();
-    const { data: docsResponse, isLoading: isLoadingDocs } = useDocuments();
+    // Mesmo pedido da tela de relatórios (limit 200): os totais do mês contam tudo, não só os últimos.
+    const { data: docsResponse, isLoading: isLoadingDocs } = useDocuments({ limit: 200 });
     const documents = docsResponse?.items || [];
-    const { data: profile } = useProfile();
 
-    const user = profile || authUser;
-    // monthlyUsage lives at the root of the store-mapped user (authUser); the
-    // raw backend /me payload nests it under billing. Read both safely.
-    const usageCount = authUser?.monthlyUsage ?? authUser?.billing?.monthlyUsage ?? 0;
-    const usageLimit = authUser?.billing?.monthlyLimit ?? 2;
-    const usagePercentage = Math.min(100, (usageCount / usageLimit) * 100);
+    const usageCount = user?.monthlyUsage ?? 0;
+    const usageLimit = monthlyLimitOf(user) ?? 0;
+    const usagePercentage = usageLimit > 0 ? Math.min(100, (usageCount / usageLimit) * 100) : 0;
+    const isFree = isFreePlan(user);
 
-    const quickActions = [
-        { title: 'Novo Orçamento', icon: FilePlus, color: 'bg-blue-500', url: '/app/gerador' },
-        { title: 'Cadastrar Cliente', icon: Plus, color: 'bg-green-500', url: '/app/clientes' },
-    ];
-
-    const recentActivity = documents.slice(0, 5).map(doc => ({
-        id: doc.id,
-        type: doc.type,
-        client: doc.clientName,
-        value: `R$ ${doc.value.toFixed(2)}`,
-        date: new Date(doc.date).toLocaleDateString('pt-BR')
-    }));
-
-    const totalFaturamento = documents
-        .filter(doc => doc.type === 'Recibo')
-        .reduce((acc, doc) => acc + doc.value, 0);
+    const recent = documents.slice(0, 5);
+    const thisMonth = summarize(filterByPeriod(documents, currentPeriod()));
+    const lastMonth = summarize(filterByPeriod(documents, previousPeriod(currentPeriod())!));
+    const isBusiness = canUseReports(user);
+    const firstName = user?.name?.split(' ')[0];
+    const monthly = isBusiness ? buildMonthlyRevenue(documents) : [];
+    const byType = isBusiness ? buildDocumentTypeBreakdown(documents, currentPeriod()) : [];
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-700">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-3xl font-bold tracking-tight">Início</h2>
-                    <p className="text-muted-foreground mt-1">Oi! Veja como estão as coisas por aqui hoje.</p>
+        <div className="space-y-10 animate-in fade-in duration-500">
+            <section aria-labelledby="gerar-titulo">
+                <h2 id="gerar-titulo" className="text-[28px] md:text-[32px] leading-tight">
+                    {firstName ? `${firstName}, o que vai gerar agora?` : 'O que vai gerar agora?'}
+                </h2>
+                <div className="mt-5 grid gap-3 md:grid-cols-3">
+                    {START.map((s, i) => (
+                        <Link
+                            key={s.tipo}
+                            to={`/app/gerador?tipo=${encodeURIComponent(s.tipo)}`}
+                            className={`group flex min-h-[128px] flex-col justify-between rounded-lg p-5 transition-[background-color,transform] active:scale-[0.99] ${
+                                i === 0
+                                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                    : 'bg-card text-foreground border hover:bg-accent'
+                            }`}
+                        >
+                            <span className="flex items-center justify-between text-[22px] font-extrabold tracking-tight">
+                                {s.title}
+                                <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+                            </span>
+                            <span className={i === 0 ? 'text-primary-foreground/90' : 'text-muted-foreground'}>{s.text}</span>
+                        </Link>
+                    ))}
                 </div>
-                {user?.plan === 'free' && (
-                    <Card className="border-blue-100 bg-blue-50/30 overflow-hidden min-w-[280px]">
-                        <CardContent className="p-4">
-                            <div className="flex justify-between items-start mb-2">
-                                <div className="flex items-center gap-2">
-                                    <Sparkles className="h-4 w-4 text-blue-500" />
-                                    <span className="text-sm font-semibold text-blue-900">Uso do Mês</span>
-                                </div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">Gratuito</span>
+
+                {isFree && (
+                    <div className="mt-4 flex flex-col gap-3 rounded-lg bg-muted p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex-1">
+                            <p className="font-medium">
+                                Você usou {usageCount} de {usageLimit} documentos grátis este mês.
+                            </p>
+                            <div
+                                className="mt-2 h-2 w-full max-w-sm rounded-full bg-background"
+                                role="progressbar"
+                                aria-valuenow={usageCount}
+                                aria-valuemin={0}
+                                aria-valuemax={usageLimit}
+                                aria-label="Documentos usados no mês"
+                            >
+                                <div
+                                    className={`h-2 rounded-full ${usagePercentage >= 100 ? 'bg-secondary' : 'bg-primary'}`}
+                                    style={{ width: `${usagePercentage}%` }}
+                                />
                             </div>
-                            <Progress value={usagePercentage} className="h-1.5 mb-2 bg-blue-100" />
-                            <div className="flex justify-between items-center text-xs">
-                                <span className="text-blue-700 font-medium">{usageCount} de {usageLimit} documentos</span>
-                                <Button variant="link" size="sm" className="h-auto p-0 text-blue-600 font-bold hover:text-blue-700" onClick={() => navigate('/app/assinatura')}>
-                                    Assinar Plano Pro
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                        <Link to="/app/assinatura" className="font-bold text-primary underline-offset-4 hover:underline">
+                            Ver planos com mais documentos
+                        </Link>
+                    </div>
                 )}
-            </div>
+            </section>
 
-            <div className="flex flex-wrap items-center gap-3">
-                {quickActions.map((action, i) => (
-                    <Button key={i} onClick={() => navigate(action.url)} className="gap-2 shadow-sm">
-                        <action.icon className="h-4 w-4" /> {action.title}
-                    </Button>
-                ))}
-            </div>
-
-            {(isLoadingClients || isLoadingDocs) ? (
-                <div className="flex items-center justify-center h-48">
+            {isLoadingClients || isLoadingDocs ? (
+                <div className="flex h-48 items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
             ) : (
                 <>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <Card className="border-none shadow-sm bg-blue-600 text-white">
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-sm font-medium opacity-80 uppercase tracking-wider">Docs Gerados</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-4xl font-bold">{documents.length}</div>
-                                <p className="text-xs mt-1 text-blue-100">Total histórico</p>
-                            </CardContent>
-                        </Card>
-                        <Card className="border-none shadow-sm">
-                            <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                                <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Faturamento</CardTitle>
-                                <TrendingUp className="h-4 w-4 text-green-500" />
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-3xl font-bold">R$ {totalFaturamento.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
-                                <p className="text-xs mt-1 text-green-600 font-medium">Soma apenas dos Recibos gerados</p>
-                            </CardContent>
-                        </Card>
-                        <Card className="border-none shadow-sm">
-                            <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                                <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Clientes</CardTitle>
-                                <AlertCircle className="h-4 w-4 text-blue-500" />
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-3xl font-bold">{clients.length}</div>
-                                <p className="text-xs mt-1 text-muted-foreground">Base de clientes</p>
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-6">
-                        <Card className="border-none shadow-sm h-full">
-                            <CardHeader>
-                                <CardTitle>Últimos Pedidos</CardTitle>
-                                <CardDescription>Mostrando o que foi gerado recentemente.</CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                                {recentActivity.length > 0 ? recentActivity.map((activity) => (
-                                    <div key={activity.id} className="flex items-center justify-between p-3 rounded-lg border border-slate-100 hover:bg-slate-50 transition-colors">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-slate-100 rounded-md">
-                                                <FileText className="h-5 w-5 text-primary" />
-                                            </div>
-                                            <div>
-                                                <p className="font-semibold text-sm">{activity.type} - {activity.client}</p>
-                                                <p className="text-xs text-muted-foreground">{activity.date}</p>
-                                            </div>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-sm font-bold text-primary">{activity.value}</p>
-                                            <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => navigate('/app/documentos')}>Ver</Button>
-                                        </div>
-                                    </div>
-                                )) : (
-                                    <p className="text-center text-muted-foreground py-4">Nenhuma atividade recente.</p>
+                    <section aria-labelledby="numeros-titulo">
+                        <h2 id="numeros-titulo" className="sr-only">Seus números</h2>
+                        <dl className="grid grid-cols-1 divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                            <div className="p-5">
+                                <dt className="text-muted-foreground">Documentos gerados</dt>
+                                <dd className="mt-1 text-[36px] font-extrabold leading-none tracking-tight tabular-nums">{docsResponse?.total ?? documents.length}</dd>
+                            </div>
+                            <div className="p-5">
+                                <dt className="text-muted-foreground">Recebido este mês</dt>
+                                <dd className="mt-1 text-[36px] font-extrabold leading-none tracking-tight tabular-nums">{brl(thisMonth.received)}</dd>
+                                {lastMonth.received > 0 && (
+                                    <dd className="mt-2 text-sm text-muted-foreground">Mês passado: {brl(lastMonth.received)}</dd>
                                 )}
-                                <Button variant="outline" className="w-full mt-2" onClick={() => navigate('/app/documentos')}>Ver todos</Button>
-                            </CardContent>
-                        </Card>
-                    </div>
+                            </div>
+                            <div className="p-5">
+                                <dt className="text-muted-foreground">Clientes cadastrados</dt>
+                                <dd className="mt-1 flex items-end justify-between gap-3">
+                                    <span className="text-[36px] font-extrabold leading-none tracking-tight tabular-nums">{clients.length}</span>
+                                    <Link to="/app/clientes" className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline underline-offset-4">
+                                        <UserPlus className="h-4 w-4" /> Cadastrar
+                                    </Link>
+                                </dd>
+                            </div>
+                        </dl>
+                    </section>
+
+                    {isBusiness ? (
+                        <section aria-labelledby="relatorios-titulo">
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <h2 id="relatorios-titulo" className="text-[22px]">Como vai o seu negócio</h2>
+                                    <p className="mt-1 text-muted-foreground">Um resumo dos relatórios. O detalhe completo fica na página de Relatórios.</p>
+                                </div>
+                                <Link
+                                    to="/app/relatorios"
+                                    className="group inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                                >
+                                    <ChartNoAxesCombined className="h-4 w-4" />
+                                    Ver relatórios completos
+                                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                                </Link>
+                            </div>
+
+                            <div className="mt-4 grid gap-6 lg:grid-cols-5">
+                                <div className="rounded-lg border bg-card p-5 lg:col-span-3">
+                                    <h3 className="font-bold">Quanto entrou por mês</h3>
+                                    <p className="mb-4 text-sm text-muted-foreground">Recibos dos últimos seis meses.</p>
+                                    <RevenueTrendChart data={monthly} />
+                                </div>
+                                <div className="rounded-lg border bg-card p-5 lg:col-span-2">
+                                    <h3 className="font-bold">Documentos deste mês</h3>
+                                    <p className="mb-4 text-sm text-muted-foreground">Divisão por tipo.</p>
+                                    <DocumentTypeChart data={byType} compact />
+                                </div>
+                            </div>
+                        </section>
+                    ) : (
+                        <Link
+                            to="/app/assinatura"
+                            className="group flex flex-col gap-4 rounded-lg border-2 border-primary/30 bg-primary/5 p-6 transition-colors hover:bg-primary/10 sm:flex-row sm:items-center"
+                        >
+                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/15">
+                                <ChartNoAxesCombined className="h-6 w-6 text-primary" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-lg font-bold">Veja como vai o seu negócio em gráficos</span>
+                                <span className="block text-muted-foreground">
+                                    Quanto entrou por mês, taxa de aprovação dos orçamentos, quem mais pagou e qual serviço mais sai. Vem no plano Empresarial.
+                                </span>
+                            </span>
+                            <span className="inline-flex items-center gap-2 font-bold text-primary">
+                                Conhecer o plano
+                                <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+                            </span>
+                        </Link>
+                    )}
+
+                    <section aria-labelledby="ultimos-titulo">
+                        <div className="flex items-end justify-between gap-4">
+                            <h2 id="ultimos-titulo" className="text-[22px]">Últimos documentos</h2>
+                            {recent.length > 0 && (
+                                <Link to="/app/documentos" className="font-bold text-primary hover:underline underline-offset-4">
+                                    Ver todos
+                                </Link>
+                            )}
+                        </div>
+
+                        {recent.length > 0 ? (
+                            <ul className="mt-4 divide-y rounded-lg border bg-card">
+                                {recent.map((doc) => (
+                                    <li key={doc.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate('/app/documentos')}
+                                            className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-accent/60"
+                                        >
+                                            <span className="min-w-0">
+                                                <span className="block truncate font-bold">{doc.clientName}</span>
+                                                <span className="block text-sm text-muted-foreground">
+                                                    {TYPE_LABEL[doc.type] ?? doc.type} · {new Date(doc.date).toLocaleDateString('pt-BR')}
+                                                </span>
+                                            </span>
+                                            <span className="shrink-0 font-bold tabular-nums">{brl(doc.value)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <div className="mt-4 rounded-lg border bg-card p-6">
+                                <p className="font-bold">Nenhum documento ainda.</p>
+                                <p className="mt-1 text-muted-foreground">
+                                    Escolha um dos três tipos acima. Leva uns dois minutos e o PDF fica guardado aqui.
+                                </p>
+                            </div>
+                        )}
+                    </section>
                 </>
             )}
-        </div >
+        </div>
     );
 };
 

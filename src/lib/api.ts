@@ -3,7 +3,7 @@
 // `credentials: 'include'`, so there is no token handling on the client.
 // All requests go through here — no manual fetch calls in components.
 
-import type { IClient, IService } from '@/types';
+import type { IClient, IDocument, IService } from '@/types';
 
 // Shape returned by the backend auth endpoints (login/register/me). Differs
 // from the frontend IUser: plan is uppercase and company data is nested under
@@ -35,6 +35,7 @@ export interface BackendUser {
         status: string;
         currentPeriodEnd: string;
         cancelAtPeriodEnd: boolean;
+        billingCycle?: 'monthly' | 'quarterly' | 'yearly' | null;
     } | null;
 }
 
@@ -46,6 +47,14 @@ export interface ProfileData {
     address?: string;
     brandColor?: string;
     logoUrl?: string | null;
+}
+
+// In-progress state of the Generator wizard, autosaved as a draft.
+export interface GeneratorDraft {
+    step: number;
+    docType: IDocument['type'];
+    client: IClient | null;
+    services: IDocument['items'];
 }
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
@@ -84,9 +93,22 @@ async function apiFetch<T>(
         credentials: 'include', // send/receive the httpOnly auth cookie
     });
 
+    // A 401 from the sign-in endpoints means "wrong credentials", not "session
+    // expired": surface the reason instead of redirecting.
+    const isSignIn = path === '/auth/login' || path === '/auth/google';
+    if (res.status === 401 && isSignIn) {
+        const body = await res.json().catch(() => ({}));
+        const message = path === '/auth/login'
+            ? 'E-mail ou senha incorretos.'
+            : (body as { message?: string }).message || 'Não foi possível entrar com o Google.';
+        throw makeApiError(message, 401, body);
+    }
+
     if (res.status === 401) {
         // Cookie is invalid/expired. Redirect to login unless already there.
-        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+        // /auth/me is the session probe run on every page load: a visitor who is
+        // simply not logged in must stay on the public page they opened.
+        if (path !== '/auth/me' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
             window.location.href = '/login';
         }
         throw makeApiError('Session expired. Please login again.', 401);
@@ -121,6 +143,16 @@ export const api = {
                 body: JSON.stringify({ name, email, password }),
             }),
 
+        // Sign in / sign up with a Google ID token (from Google Identity Services).
+        google: (credential: string) =>
+            apiFetch<{ user: BackendUser }>('/auth/google', {
+                method: 'POST',
+                body: JSON.stringify({ credential }),
+            }),
+
+        // Public settings for the login screen (null = Google sign-in disabled).
+        config: () => apiFetch<{ googleClientId: string | null }>('/auth/config'),
+
         logout: () => apiFetch<void>('/auth/logout', { method: 'POST' }),
 
         me: () => apiFetch<BackendUser>('/auth/me'),
@@ -154,8 +186,10 @@ export const api = {
             );
         },
 
-        create: (data: { title: string; content: any; templateId?: string }) =>
-            apiFetch<any>('/documents', {
+        // The body is the document itself (type, client, items...); the backend
+        // stores it as the document content and assigns number/date.
+        create: (data: Omit<IDocument, 'id' | 'documentNumber' | 'date'>) =>
+            apiFetch<IDocument>('/documents', {
                 method: 'POST',
                 body: JSON.stringify(data),
             }),
@@ -176,6 +210,19 @@ export const api = {
                 method: 'PUT',
                 body: JSON.stringify({ content }),
             }),
+
+        // Generator wizard draft (one per user). It is not a document yet: it
+        // has no number and doesn't count against the monthly limit.
+        getDraft: () =>
+            apiFetch<{ draft: { content: GeneratorDraft; updatedAt: string } | null }>('/documents/draft'),
+
+        saveDraft: (content: GeneratorDraft) =>
+            apiFetch<{ updatedAt: string }>('/documents/draft', {
+                method: 'PUT',
+                body: JSON.stringify({ content }),
+            }),
+
+        deleteDraft: () => apiFetch<void>('/documents/draft', { method: 'DELETE' }),
     },
 
     payments: {
@@ -199,10 +246,39 @@ export const api = {
 
         cancelSubscription: () =>
             apiFetch<{ message: string }>('/payments/cancel-subscription', { method: 'POST' }),
+
+        // Undoes a cancellation scheduled for the end of the period.
+        resumeSubscription: () =>
+            apiFetch<{ resumed: boolean }>('/payments/resume-subscription', { method: 'POST' }),
+
+        // Plan/cycle change of an existing subscription: upgrade now (prorated
+        // charge), downgrade at period end, FREE = cancel at period end.
+        changePlan: (plan: 'FREE' | 'PROFISSIONAL' | 'EMPRESARIAL', billingCycle: string) =>
+            apiFetch<
+                | { kind: 'noop' }
+                | { kind: 'upgraded'; plan: string }
+                | { kind: 'scheduled'; plan: string; effectiveAt: string }
+                | { kind: 'cancel-scheduled'; effectiveAt: string }
+            >('/payments/change-plan', {
+                method: 'POST',
+                body: JSON.stringify({ plan, billingCycle }),
+            }),
+
+        cancelScheduledChange: () =>
+            apiFetch<{ plan: string }>('/payments/scheduled-change', { method: 'DELETE' }),
     },
 
     clients: {
         list: () => apiFetch<IClient[]>('/clients'),
+
+        get: (id: string) => apiFetch<IClient>(`/clients/${id}`),
+
+        // History of one client: its documents (newest first) + summary.
+        documents: (id: string) =>
+            apiFetch<{
+                items: IDocument[];
+                summary: { total: number; received: number; lastDocumentAt: string | null };
+            }>(`/clients/${id}/documents`),
 
         create: (data: Omit<IClient, 'id'>) =>
             apiFetch<IClient>('/clients', {

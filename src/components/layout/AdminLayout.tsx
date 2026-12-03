@@ -11,19 +11,19 @@ const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     const location = useLocation();
 
     const getAdminTitle = (pathname: string) => {
-        return 'GeraDoc Admin';
+        return 'MestreDocs Admin';
     };
 
     return (
         <SidebarProvider>
-            <div className="flex min-h-screen w-full bg-slate-100">
+            <div className="flex min-h-screen w-full bg-muted">
                 <AdminSidebar />
                 <SidebarInset>
                     <header className="flex h-16 shrink-0 items-center justify-between border-b px-4 bg-white sticky top-0 z-10 shadow-sm">
                         <div className="flex items-center gap-4">
                             <SidebarTrigger />
                             <div className="h-4 w-[1px] bg-border" />
-                            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                            <h1 className="text-lg font-bold text-foreground tracking-tight">
                                 {getAdminTitle(location.pathname)}
                             </h1>
                         </div>

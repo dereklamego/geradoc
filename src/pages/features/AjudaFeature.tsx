@@ -1,36 +1,46 @@
-import React from 'react';
-import { Header } from "@/components/layout/Header";
-import { Footer } from "@/components/layout/Footer";
-import { CTA } from "@/components/sections/CTA";
-import { motion } from "framer-motion";
+import { PageShell, Block, FactList } from "@/components/site/PageShell";
 
-const AjudaFeature = () => {
-    return (
-        <div className="min-h-screen bg-background">
-            <Header />
-            <main className="pt-24 md:pt-32">
-                <section className="container mx-auto px-4 py-16 md:py-24 text-center">
-                    <motion.h1
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="text-4xl md:text-6xl font-display font-bold mb-6"
-                    >
-                        Central de <span className="text-primary">Ajuda</span>
-                    </motion.h1>
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                        className="text-xl text-muted-foreground max-w-3xl mx-auto mb-10"
-                    >
-                        Encontre respostas rápidas para as dúvidas mais comuns sobre o GeraDoc.
-                    </motion.p>
-                </section>
-                <CTA />
-            </main>
-            <Footer />
-        </div>
-    );
-};
+const perguntas = [
+  {
+    title: "Que documentos o MestreDocs gera?",
+    text: "Orçamento, ordem de serviço e recibo, em PDF. O MestreDocs não gera contratos nem nota fiscal.",
+  },
+  {
+    title: "O recibo vale como nota fiscal?",
+    text: "Não. O recibo é um comprovante simples de pagamento e não substitui a nota fiscal quando ela for obrigatória.",
+  },
+  {
+    title: "Como funciona o limite de documentos?",
+    text: "O limite é mensal e depende do plano: 2 documentos no Gratuito, 30 no Profissional e ilimitado no Empresarial.",
+  },
+  {
+    title: "O que muda no PDF do plano gratuito?",
+    text: "O PDF sai com marca d'água do MestreDocs e sem a logo da empresa. Nos planos pagos a marca d'água some e a logo aparece.",
+  },
+  {
+    title: "Como coloco os dados da minha empresa no documento?",
+    text: "No perfil, dentro do app, você informa nome, CPF/CNPJ, telefone, endereço, logo e cor da marca. Esses dados passam a sair em todo PDF.",
+  },
+  {
+    title: "Como assino, troco de plano ou cancelo?",
+    text: "Pela tela de assinatura, dentro do app. O pagamento é por cartão, e a troca de plano e o cancelamento são feitos por você, sem precisar falar com ninguém.",
+  },
+  {
+    title: "Onde ficam os documentos que já gerei?",
+    text: "No histórico de documentos, que tem busca, e na página de cada cliente, que lista os documentos gerados para ele.",
+  },
+  {
+    title: "O MestreDocs envia o documento ou coleta assinatura?",
+    text: "Não. Você baixa o PDF e envia ao seu cliente pelo canal que preferir. Não há envio automático nem assinatura eletrônica.",
+  },
+];
+
+const AjudaFeature = () => (
+  <PageShell title="Central de ajuda" intro="Respostas diretas para as dúvidas mais comuns sobre o MestreDocs." tone="orange">
+    <Block title="Dúvidas comuns">
+      <FactList items={perguntas} />
+    </Block>
+  </PageShell>
+);
 
 export default AjudaFeature;

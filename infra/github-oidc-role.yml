@@ -1,0 +1,116 @@
+# Lets GitHub Actions deploy to this AWS account without stored access keys.
+# Creates the GitHub OIDC identity provider (optional) and a role that only the
+# "development" and "production" environments of one repository can assume.
+#
+# Deploy once, from your machine, with the personal profile:
+#   aws cloudformation deploy \
+#     --template-file infra/github-oidc-role.yml \
+#     --stack-name mestredocs-github-oidc \
+#     --capabilities CAPABILITY_NAMED_IAM \
+#     --profile mestredocs --region us-east-2
+#
+# Then copy the RoleArn output into the GitHub variable AWS_DEPLOY_ROLE_ARN.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: GitHub Actions OIDC deploy role for MestreDocs
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: dereklamego/geradoc
+    Description: owner/repo allowed to assume the role
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Set to false if the account already has the token.actions.githubusercontent.com provider
+
+Conditions:
+  ShouldCreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: ShouldCreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: mestredocs-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepository}:environment:development
+                  - !Sub repo:${GitHubRepository}:environment:production
+      # The Serverless Framework creates CloudFormation stacks, Lambda functions,
+      # IAM roles for them, API Gateway, the deployment S3 bucket, log groups and
+      # the custom domain (API Gateway + Route 53 + ACM read). Kept to those services.
+      Policies:
+        - PolicyName: serverless-deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cloudformation:*
+                  - lambda:*
+                  - apigateway:*
+                  - s3:*
+                  - logs:*
+                  - route53:ListHostedZones
+                  - route53:ListHostedZonesByName
+                  - route53:GetHostedZone
+                  - route53:ChangeResourceRecordSets
+                  - route53:ListResourceRecordSets
+                  - route53:GetChange
+                  - acm:ListCertificates
+                  - acm:DescribeCertificate
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - sts:GetCallerIdentity
+                Resource: '*'
+              # Serverless v4 stores the name of its shared deployment bucket in SSM.
+              - Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:DeleteParameter
+                  - ssm:AddTagsToResource
+                Resource: !Sub arn:aws:ssm:*:${AWS::AccountId}:parameter/serverless-framework/*
+              - Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:UpdateRole
+                  - iam:PassRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/mestredocs-backend-*
+              - Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName: ops.apigateway.amazonaws.com
+
+Outputs:
+  RoleArn:
+    Description: Put this in the GitHub variable AWS_DEPLOY_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn

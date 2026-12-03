@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import logoMark from '@/assets/logo-mark.svg';
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -22,7 +24,7 @@ const Login = () => {
         e.preventDefault();
         try {
             await login(email, password);
-            toast.success('Bem-vindo ao GeraDoc!');
+            toast.success('Bem-vindo ao MestreDocs!');
             navigate(from, { replace: true });
         } catch (error: any) {
             toast.error(error.message || 'Credenciais inválidas. Tente novamente.');
@@ -30,12 +32,13 @@ const Login = () => {
     };
 
     return (
-        <div className="flex items-center justify-center min-h-screen bg-slate-50 p-4">
-            <Card className="w-full max-w-md shadow-lg border-primary/10">
+        <div className="flex items-center justify-center min-h-screen bg-muted/60 p-4">
+            <Card className="w-full max-w-md">
                 <CardHeader className="space-y-1">
-                    <CardTitle className="text-2xl font-bold text-center text-primary">GeraDoc</CardTitle>
+                    <img src={logoMark} alt="MestreDocs" className="mx-auto mb-2 h-16 w-16 rounded-2xl" />
+                    <CardTitle className="text-2xl font-bold text-center text-primary">MestreDocs</CardTitle>
                     <CardDescription className="text-center">
-                        Entre com suas credenciais para acessar o sistema
+                        Entre na sua conta para gerar seus documentos
                     </CardDescription>
                 </CardHeader>
                 <form onSubmit={handleSubmit}>
@@ -71,6 +74,7 @@ const Login = () => {
                         <Button className="w-full" type="submit" disabled={isLoading}>
                             {isLoading ? 'Entrando...' : 'Entrar'}
                         </Button>
+                        <GoogleSignInButton mode="signin" redirectTo={from} />
                         <div className="text-center text-sm text-muted-foreground font-normal">
                             Não tem uma conta?{' '}
                             <Button

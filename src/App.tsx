@@ -7,7 +7,7 @@ import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import AdminLayout from "./components/layout/AdminLayout";
-import { useAuthActions } from "./store/useAppStore";
+import { useAppStore, useAuthActions } from "./store/useAppStore";
 
 // Pages
 import Login from "./pages/Login";
@@ -47,6 +47,19 @@ const App = () => {
 
   useEffect(() => {
     fetchMe();
+
+    // O usuário fica salvo no navegador; ao voltar para a aba, confere com o
+    // servidor (plano alterado pelo admin, pelo Stripe ou em outra aba).
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!useAppStore.getState().isAuthenticated) return;
+      if (Date.now() - last < 30_000) return;
+      last = Date.now();
+      fetchMe();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [fetchMe]);
 
   return (

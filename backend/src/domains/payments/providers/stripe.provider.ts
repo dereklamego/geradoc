@@ -8,9 +8,19 @@ export class StripeProvider {
         if (env.STRIPE_SECRET_KEY) {
             this.stripe = new Stripe(env.STRIPE_SECRET_KEY, {
                 apiVersion: '2023-10-16' as any,
-                appInfo: { name: 'GeraDoc SaaS' },
+                appInfo: { name: 'MestreDocs SaaS' },
             });
         }
+    }
+
+    public isConfigured(): boolean {
+        return this.stripe !== null;
+    }
+
+    // Cheapest authenticated call — used by the health check to confirm the
+    // API key works and Stripe is reachable.
+    async ping(): Promise<void> {
+        await this.getClient().balance.retrieve();
     }
 
     public getClient(): Stripe {
@@ -61,6 +71,69 @@ export class StripeProvider {
     async retrieveSubscription(subscriptionId: string) {
         const stripe = this.getClient();
         return stripe.subscriptions.retrieve(subscriptionId);
+    }
+
+    /**
+     * Switches the subscription to another price right away (upgrade) and
+     * charges the prorated difference now. If the charge fails, Stripe
+     * rejects the update (StripeCardError) and the subscription is unchanged.
+     * Also undoes a pending cancellation: upgrading means staying.
+     */
+    async upgradeSubscription(subscriptionId: string, itemId: string, priceId: string) {
+        const stripe = this.getClient();
+        return stripe.subscriptions.update(subscriptionId, {
+            items: [{ id: itemId, price: priceId }],
+            proration_behavior: 'always_invoice',
+            payment_behavior: 'error_if_incomplete',
+            cancel_at_period_end: false,
+        });
+    }
+
+    /**
+     * Schedules a switch to another price at the end of the current period
+     * (downgrade), through a subscription schedule: the current phase keeps
+     * the current price, the next one uses the new price, and then the
+     * schedule releases the subscription. Nothing is charged or refunded now.
+     */
+    async scheduleSubscriptionPrice(subscription: Stripe.Subscription, priceId: string) {
+        const stripe = this.getClient();
+        const scheduleId = typeof subscription.schedule === 'string'
+            ? subscription.schedule
+            : subscription.schedule?.id;
+        const schedule = scheduleId
+            ? await stripe.subscriptionSchedules.retrieve(scheduleId)
+            : await stripe.subscriptionSchedules.create({ from_subscription: subscription.id });
+
+        const current = schedule.current_phase;
+        const phase = schedule.phases.find((p) => p.start_date === current?.start_date) ?? schedule.phases[0];
+        const currentPrice = phase.items[0].price;
+
+        return stripe.subscriptionSchedules.update(schedule.id, {
+            end_behavior: 'release',
+            proration_behavior: 'none',
+            phases: [
+                {
+                    items: [{ price: typeof currentPrice === 'string' ? currentPrice : currentPrice.id, quantity: 1 }],
+                    start_date: phase.start_date,
+                    end_date: phase.end_date,
+                },
+                { items: [{ price: priceId, quantity: 1 }], iterations: 1 } as any,
+            ],
+        });
+    }
+
+    /** Undoes a cancellation scheduled for the end of the period. */
+    async resumeSubscription(subscriptionId: string) {
+        return this.getClient().subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+    }
+
+    /** Drops a pending scheduled change; the subscription keeps its current price. */
+    async releaseSchedule(subscription: Stripe.Subscription) {
+        const scheduleId = typeof subscription.schedule === 'string'
+            ? subscription.schedule
+            : subscription.schedule?.id;
+        if (!scheduleId) return;
+        await this.getClient().subscriptionSchedules.release(scheduleId);
     }
 
     /**

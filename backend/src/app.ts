@@ -16,6 +16,7 @@ import { servicesRoutes } from './domains/services/services.routes.ts';
 import { profileRoutes } from './domains/profile/profile.routes.ts';
 import { adminRoutes } from './domains/admin/admin.routes.ts';
 import { authenticate } from './shared/http/middlewares/auth.middleware.ts';
+import { checkHealth } from './shared/health/health.service.ts';
 import { env } from './config/env.ts';
 
 dotenv.config();
@@ -53,7 +54,7 @@ export const buildApp = async (): Promise<FastifyInstance> => {
     await app.register(jwt, {
         secret: env.JWT_SECRET,
         sign: { expiresIn: '7d' },
-        cookie: { cookieName: 'geradoc_token', signed: false },
+        cookie: { cookieName: env.AUTH_COOKIE_NAME, signed: false },
     });
     app.log.info({ jwtSecretLen: env.JWT_SECRET.length }, '[boot] JWT plugin registered');
 
@@ -61,8 +62,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
     await app.register(swagger, {
         openapi: {
             info: {
-                title: 'GeraDoc API',
-                description: 'Backend for GeraDoc Application',
+                title: 'MestreDocs API',
+                description: 'Backend for MestreDocs Application',
                 version: '1.0.0',
             },
             servers: [
@@ -125,9 +126,19 @@ export const buildApp = async (): Promise<FastifyInstance> => {
     await app.register(profileRoutes, { prefix: '/api/profile' });
     await app.register(adminRoutes, { prefix: '/api/admin' });
 
-    // Health Check
-    app.get('/health', async () => {
-        return { status: 'ok', timestamp: new Date().toISOString() };
+    // Dev-only: preview of every transactional e-mail in the browser.
+    if (env.NODE_ENV !== 'production') {
+        const { emailPreviewRoutes } = await import('./shared/email/email.preview.ts');
+        await app.register(emailPreviewRoutes, { prefix: '/api/dev/emails' });
+    }
+
+    // Health Check — really probes the database and Stripe.
+    // 503 when the database is down (the API can't serve anything);
+    // 200 + status "degraded" when only Stripe is failing (billing is
+    // affected, but documents/clients/services still work).
+    app.get('/health', async (_request, reply) => {
+        const health = await checkHealth();
+        return reply.status(health.status === 'down' ? 503 : 200).send(health);
     });
 
     return app;

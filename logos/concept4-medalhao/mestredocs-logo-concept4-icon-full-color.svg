@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" role="img" aria-labelledby="md-c4-icon-full-color-t md-c4-icon-full-color-d">
+  <title id="md-c4-icon-full-color-t">Logo MestreDocs — conceito 4 (Medalhão), só ícone</title>
+  <desc id="md-c4-icon-full-color-d">Ícone: medalhão azul-marinho com a letra M vazada e um traço verde</desc>
+<g transform="translate(6 6) scale(1)">
+  <defs><mask id="md-c4-icon-full-color-s" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/>
+  <circle cx="50" cy="50" r="40" fill="none" stroke="#000" stroke-width="2"/>
+  <g transform="translate(29.56 63)"><path fill="#000" d="M9.7 0L2.66 0L2.66 -33L11.97 -33L17.34 -20.74L20.44 -10.93L23.54 -20.74L28.91 -33L38.22 -33L38.22 0L31.18 0L31.18 -12.36L32.16 -25.66L28.22 -14.68L24.13 -5.71L16.75 -5.71L12.66 -14.68L8.67 -25.66L9.7 -12.36Z"/></g></mask></defs>
+  <circle fill="#15202b" mask="url(#md-c4-icon-full-color-s)" cx="50" cy="50" r="48"/>
+  <rect fill="#1e7f45" x="39" y="69" width="22" height="4.5" rx="2.25"/></g>
+</svg>

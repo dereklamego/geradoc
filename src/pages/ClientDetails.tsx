@@ -11,70 +11,56 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { ArrowLeft, Phone, MapPin, FileCheck, Clock } from 'lucide-react';
-import { format, isAfter, parseISO } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
+import { ArrowLeft, Phone, MapPin, Mail, Clock, FileText, Loader2 } from 'lucide-react';
+import { useClient, useClientDocuments } from '@/hooks/use-api';
 
-interface ServiceHistory {
-    id: string;
-    service_name: string;
-    price: number;
-    execution_date: string;
-    warranty_end_date: string;
-}
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+const formatDocNumber = (n?: number) => (n != null ? String(n).padStart(4, '0') : '—');
 
 const ClientDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
 
-    // Mock data for the client
-    const client = {
-        id,
-        name: 'Carlos Oliveira',
-        type: 'PF',
-        document: '123.456.789-00',
-        phone: '(11) 98888-7777',
-        address: 'Rua das Flores, 10 - Jd. Primavera, São Paulo - SP',
-    };
+    const { data: client, isLoading: isLoadingClient, isError: clientNotFound } = useClient(id);
+    const { data: history, isLoading: isLoadingHistory, isError: historyFailed } = useClientDocuments(id);
 
-    // Mock history
-    const history: ServiceHistory[] = [
-        {
-            id: 'h1',
-            service_name: 'Manutenção Preventiva AC',
-            price: 150,
-            execution_date: '2026-01-10',
-            warranty_end_date: '2026-04-10',
-        },
-        {
-            id: 'h2',
-            service_name: 'Instalação Split 9000 BTUs',
-            price: 600,
-            execution_date: '2025-05-20',
-            warranty_end_date: '2026-05-20',
-        },
-        {
-            id: 'h3',
-            service_name: 'Carga de Gás',
-            price: 350,
-            execution_date: '2024-12-05',
-            warranty_end_date: '2025-06-05',
-        },
-    ];
+    const documents = history?.items ?? [];
+    const summary = history?.summary;
 
-    const getWarrantyStatus = (endDate: string) => {
-        const isExpired = isAfter(new Date(), parseISO(endDate));
-        if (isExpired) {
-            return <Badge variant="destructive">Garantia Vencida</Badge>;
-        }
-        return <Badge className="bg-green-500 hover:bg-green-600">Garantia Ativa</Badge>;
-    };
+    const backButton = (
+        <Button variant="ghost" onClick={() => navigate('/app/clientes')} className="gap-2 -ml-2">
+            <ArrowLeft className="h-4 w-4" /> Voltar para lista
+        </Button>
+    );
+
+    if (isLoadingClient) {
+        return (
+            <div className="space-y-6">
+                {backButton}
+                <div className="flex justify-center py-24">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+            </div>
+        );
+    }
+
+    if (clientNotFound || !client) {
+        return (
+            <div className="space-y-6">
+                {backButton}
+                <Card>
+                    <CardContent className="py-16 text-center text-muted-foreground">
+                        Cliente não encontrado. Ele pode ter sido excluído.
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
-            <Button variant="ghost" onClick={() => navigate('/app/clientes')} className="gap-2 -ml-2">
-                <ArrowLeft className="h-4 w-4" /> Voltar para lista
-            </Button>
+            {backButton}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="lg:col-span-1">
@@ -93,52 +79,120 @@ const ClientDetails = () => {
                             </div>
                             <div className="flex-[2]">
                                 <p className="text-sm text-muted-foreground">Documento</p>
-                                <p>{client.document || 'N/A'}</p>
+                                <p>{client.document || 'Não informado'}</p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Phone className="h-4 w-4 text-muted-foreground" />
-                            <span>{client.phone}</span>
-                        </div>
-                        <div className="flex items-start gap-2">
-                            <MapPin className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                            <span className="text-sm">{client.address}</span>
-                        </div>
+                        {client.phone && (
+                            <div className="flex items-center gap-2">
+                                <Phone className="h-4 w-4 text-muted-foreground" />
+                                <span>{client.phone}</span>
+                            </div>
+                        )}
+                        {client.email && (
+                            <div className="flex items-center gap-2">
+                                <Mail className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-sm break-all">{client.email}</span>
+                            </div>
+                        )}
+                        {client.address && (
+                            <div className="flex items-start gap-2">
+                                <MapPin className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                                <span className="text-sm">{client.address}</span>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
 
-                <Card className="lg:col-span-2">
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <CardTitle className="text-xl">Histórico de Serviços</CardTitle>
-                        <Clock className="h-5 w-5 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="rounded-md border overflow-hidden">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow className="bg-slate-50">
-                                        <TableHead>Serviço</TableHead>
-                                        <TableHead>Data</TableHead>
-                                        <TableHead>Valor</TableHead>
-                                        <TableHead>Status Garantia</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {history.map((item) => (
-                                        <TableRow key={item.id}>
-                                            <TableCell className="font-medium">{item.service_name}</TableCell>
-                                            <TableCell>
-                                                {format(parseISO(item.execution_date), 'dd/MM/yyyy', { locale: ptBR })}
-                                            </TableCell>
-                                            <TableCell>R$ {item.price.toFixed(2)}</TableCell>
-                                            <TableCell>{getWarrantyStatus(item.warranty_end_date)}</TableCell>
+                <div className="lg:col-span-2 space-y-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <Card>
+                            <CardContent className="pt-6">
+                                <p className="text-sm text-muted-foreground">Documentos gerados</p>
+                                <p className="text-2xl font-bold tabular-nums">{summary ? summary.total : '—'}</p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="pt-6">
+                                <p className="text-sm text-muted-foreground">Recebido (recibos)</p>
+                                <p className="text-2xl font-bold tabular-nums">
+                                    {summary ? currency.format(summary.received) : '—'}
+                                </p>
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardContent className="pt-6">
+                                <p className="text-sm text-muted-foreground">Último documento</p>
+                                <p className="text-2xl font-bold tabular-nums">
+                                    {summary?.lastDocumentAt ? formatDate(summary.lastDocumentAt) : '—'}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between">
+                            <CardTitle className="text-xl">Histórico de Documentos</CardTitle>
+                            <Clock className="h-5 w-5 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="rounded-md border overflow-hidden">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow className="bg-muted/60">
+                                            <TableHead className="w-[80px]">Nº</TableHead>
+                                            <TableHead>Tipo</TableHead>
+                                            <TableHead>Data</TableHead>
+                                            <TableHead>Valor</TableHead>
+                                            <TableHead>Status</TableHead>
                                         </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {isLoadingHistory ? (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="h-24 text-center">
+                                                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : historyFailed ? (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                                                    Não foi possível carregar o histórico. Tente recarregar a página.
+                                                </TableCell>
+                                            </TableRow>
+                                        ) : documents.length > 0 ? (
+                                            documents.map((doc) => (
+                                                <TableRow key={doc.id}>
+                                                    <TableCell className="font-medium tabular-nums">
+                                                        {formatDocNumber(doc.documentNumber)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="flex items-center gap-2">
+                                                            <FileText className="h-4 w-4 text-primary" />
+                                                            {doc.type === 'OS' ? 'Ordem de Serviço' : doc.type}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>{formatDate(doc.date)}</TableCell>
+                                                    <TableCell className="tabular-nums">
+                                                        {currency.format(Number(doc.value) || 0)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge variant="secondary">{doc.status}</Badge>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))
+                                        ) : (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                                                    Nenhum documento gerado para este cliente ainda.
+                                                </TableCell>
+                                            </TableRow>
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
             </div>
         </div>
     );

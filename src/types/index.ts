@@ -24,6 +24,7 @@ export interface IUser {
         status: string;
         currentPeriodEnd: string;
         cancelAtPeriodEnd: boolean;
+        billingCycle?: 'monthly' | 'quarterly' | 'yearly' | null;
     } | null;
 }
 
@@ -56,6 +57,7 @@ export interface IService {
 // Documento Gerado
 export interface IDocument {
     id: string;
+    documentNumber: number; // sequencial por usuário, atribuído uma vez na criação
     type: 'Orçamento' | 'OS' | 'Recibo';
     clientId: string;
     clientName: string;
