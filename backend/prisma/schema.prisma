@@ -214,7 +214,7 @@ model PlanEvent {
   user      User     @relation(fields: [userId], references: [id])
   fromPlan  String
   toPlan    String
-  eventType String // upgrade | downgrade | cancel | admin_change
+  eventType String // upgrade | downgrade | cancel | resume | admin_change
   actorId   String? // null = system/stripe, userId = self, adminId = admin override
   metadata  Json? // e.g. { billingCycle, scheduledAt, stripeSubscriptionId }
   createdAt DateTime @default(now())

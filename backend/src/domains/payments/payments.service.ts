@@ -310,6 +310,32 @@ export class PaymentService {
         return { kind: 'scheduled', plan: targetPlan, effectiveAt };
     }
 
+    /**
+     * Undoes a cancellation scheduled for the end of the period: the
+     * subscription keeps renewing on its current plan. Nothing is charged now.
+     */
+    async resumeSubscription(userId: string): Promise<{ resumed: boolean }> {
+        const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) throw new AppError('Usuário não encontrado.', 404, 'NOT_FOUND');
+        if (!user.stripeSubscriptionId) {
+            throw new AppError('Você não tem uma assinatura ativa. Assine um plano pelo pagamento.', 409, 'NO_SUBSCRIPTION');
+        }
+
+        const subscription = await this.stripeProvider.retrieveSubscription(user.stripeSubscriptionId);
+        if (!PAID_STATUSES.has(subscription.status)) {
+            throw new AppError('Sua assinatura já terminou. Assine um plano pelo pagamento.', 409, 'NO_SUBSCRIPTION');
+        }
+        if (!subscription.cancel_at_period_end) return { resumed: false };
+
+        await this.stripeProvider.resumeSubscription(subscription.id);
+        // Mirror it now, so the page drops the cancellation notice right away.
+        await this.syncSubscription(subscription.id, { userId });
+        await prisma.planEvent.create({
+            data: { userId, fromPlan: user.plan, toPlan: user.plan, eventType: 'resume', actorId: userId },
+        });
+        return { resumed: true };
+    }
+
     /** Drops a scheduled downgrade: the subscription keeps its current plan. */
     async cancelScheduledChange(userId: string) {
         const user = await prisma.user.findUnique({ where: { id: userId } });

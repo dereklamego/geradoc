@@ -24,6 +24,7 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
     const navigate = useNavigate();
     const [cancelling, setCancelling] = useState(false);
     const [cancellingSub, setCancellingSub] = useState(false);
+    const [resuming, setResuming] = useState(false);
     const [openingPortal, setOpeningPortal] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<{ brand: string; last4: string; expMonth: number; expYear: number } | null>(null);
     const [loadingPM, setLoadingPM] = useState(false);
@@ -77,6 +78,20 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
             toast.error(err?.message || 'Erro ao cancelar.');
         } finally {
             setCancelling(false);
+        }
+    };
+
+    const handleResume = async () => {
+        setResuming(true);
+        try {
+            await api.payments.resumeSubscription();
+            await fetchMe();
+            toast.success('Assinatura mantida. Ela continua renovando normalmente.');
+        } catch (err) {
+            const e = err as { body?: { message?: string }; message?: string };
+            toast.error(e?.body?.message || e?.message || 'Erro ao manter a assinatura.');
+        } finally {
+            setResuming(false);
         }
     };
 
@@ -188,6 +203,16 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
                                 Você terá acesso aos benefícios até essa data.
                             </p>
                         </div>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-red-700 hover:bg-red-100"
+                            onClick={handleResume}
+                            disabled={resuming}
+                        >
+                            <RefreshCw className="h-3 w-3 mr-1" />
+                            {resuming ? 'Mantendo...' : 'Manter assinatura'}
+                        </Button>
                     </div>
                 )}
 

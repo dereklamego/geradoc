@@ -247,6 +247,10 @@ export const api = {
         cancelSubscription: () =>
             apiFetch<{ message: string }>('/payments/cancel-subscription', { method: 'POST' }),
 
+        // Undoes a cancellation scheduled for the end of the period.
+        resumeSubscription: () =>
+            apiFetch<{ resumed: boolean }>('/payments/resume-subscription', { method: 'POST' }),
+
         // Plan/cycle change of an existing subscription: upgrade now (prorated
         // charge), downgrade at period end, FREE = cancel at period end.
         changePlan: (plan: 'FREE' | 'PROFISSIONAL' | 'EMPRESARIAL', billingCycle: string) =>

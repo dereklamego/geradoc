@@ -572,6 +572,48 @@ describe.skipIf(!dbUrl)('Stripe webhook (PostgreSQL)', () => {
             expect(sub.cancelAtPeriodEnd).toBe(false);
         });
 
+        it('manter assinatura desfaz o cancelamento no mesmo plano e continua renovando', async () => {
+            const user = await subscriber(PRICE_BUSINESS);
+            await service.cancelSubscription(user.id);
+
+            expect(await service.resumeSubscription(user.id)).toEqual({ resumed: true });
+
+            expect(fake.subs.get('sub_a').cancel_at_period_end).toBe(false);
+            expect(fake.priceOf('sub_a')).toBe(PRICE_BUSINESS);
+            expect(fake.subs.size).toBe(1);
+            const sub = await prisma.subscription.findUniqueOrThrow({ where: { userId: user.id } });
+            expect(sub.cancelAtPeriodEnd).toBe(false);
+            const events = await prisma.planEvent.findMany({ where: { userId: user.id, eventType: 'resume' } });
+            expect(events).toHaveLength(1);
+
+            // The webhook that follows finds nothing to change, and the
+            // subscription renews on the same plan.
+            await deliver(subscriptionEvent('customer.subscription.updated', 'sub_a'));
+            fake.renew('sub_a');
+            await deliver(subscriptionEvent('customer.subscription.updated', 'sub_a'));
+            expect((await reload(user.id)).plan).toBe('EMPRESARIAL');
+            expect(notifyPlanChanged).toHaveBeenCalledTimes(1); // only the cancellation e-mail
+        });
+
+        it('manter assinatura sem cancelamento pendente não muda nada', async () => {
+            const user = await subscriber();
+
+            expect(await service.resumeSubscription(user.id)).toEqual({ resumed: false });
+
+            expect(await prisma.planEvent.count({ where: { userId: user.id, eventType: 'resume' } })).toBe(0);
+        });
+
+        it('manter assinatura que já terminou: 409, deve assinar de novo', async () => {
+            const user = await subscriber();
+            await service.cancelSubscription(user.id);
+            fake.subs.get('sub_a').status = 'canceled';
+
+            await expect(service.resumeSubscription(user.id)).rejects.toMatchObject({ statusCode: 409 });
+
+            const noSub = await createUser();
+            await expect(service.resumeSubscription(noSub.id)).rejects.toMatchObject({ statusCode: 409 });
+        });
+
         it('syncBilling não aplica sozinho uma troca agendada de quem assina pela Stripe', async () => {
             const user = await subscriber(PRICE_BUSINESS);
             await service.changeSubscriptionPlan(user.id, 'PROFISSIONAL', 'monthly');
