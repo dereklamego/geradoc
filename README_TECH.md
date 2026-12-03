@@ -1,9 +1,9 @@
-# MestreDocs - Front-end Technical Documentation
+# GeraDoc - Front-end Technical Documentation
 
 **Versão: 1.1.0**
 **Role: Lead Front-end Engineer**
 
-Este documento detalha a arquitetura, contratos de dados e fluxos operacionais do Front-end do MestreDocs, refletindo o backend real (Fastify + Prisma + PostgreSQL) já em produção — não um blueprint prévio.
+Este documento detalha a arquitetura, contratos de dados e fluxos operacionais do Front-end do GeraDoc, refletindo o backend real (Fastify + Prisma + PostgreSQL) já em produção — não um blueprint prévio.
 
 ---
 
@@ -37,7 +37,7 @@ A aplicação é dividida em três pilares principais de navegação:
 
 ## 🔐 2. Autenticação
 
-O JWT **não** trafega no corpo da resposta nem é guardado em `localStorage`/`sessionStorage`. Após `login`/`register`, o backend grava o token num cookie `httpOnly` (nome em `AUTH_COOKIE_NAME`: `mestredocs_token` por padrão, `mestredocs_dev_token` em dev), inacessível a JavaScript. Toda chamada usa `fetch(..., { credentials: 'include' })` (`src/lib/api.ts`) para que o navegador reenvie o cookie automaticamente. O token expira em 7 dias.
+O JWT **não** trafega no corpo da resposta nem é guardado em `localStorage`/`sessionStorage`. Após `login`/`register`, o backend grava o token num cookie `httpOnly` (`geradoc_token`), inacessível a JavaScript. Toda chamada usa `fetch(..., { credentials: 'include' })` (`src/lib/api.ts`) para que o navegador reenvie o cookie automaticamente. O token expira em 7 dias.
 
 O estado de sessão no front (`src/store/useAppStore.ts`, Zustand + `persist`) guarda apenas o objeto `user` mapeado — nunca um token. A validade real da sessão é sempre determinada pelo servidor: `fetchMe()` chama `GET /api/auth/me` e trata `401` como sessão expirada, limpando o estado local.
 
@@ -140,7 +140,7 @@ As validações são aplicadas em tempo real via `React Hook Form` + `Zod`.
 
 ## 🔌 6. Contrato de Integração (API real)
 
-Base URL: `VITE_API_URL` (`/api` em dev, via proxy do Vite). Todas as rotas autenticadas dependem do cookie de autenticação (`mestredocs_token`; `mestredocs_dev_token` em dev) — nenhuma envia/recebe token no corpo.
+Base URL: `VITE_API_URL` (`/api` em dev, via proxy do Vite). Todas as rotas autenticadas dependem do cookie `geradoc_token` — nenhuma envia/recebe token no corpo.
 
 | Método | Endpoint | Request Body | Response (200) |
 | :--- | :--- | :--- | :--- |

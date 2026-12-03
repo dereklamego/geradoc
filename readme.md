@@ -1,13 +1,13 @@
-# MestreDocs — Frontend
+# GeraDoc — Frontend
 
-Interface web do MestreDocs, construída com React, Vite e TypeScript.
+Interface web do GeraDoc, construída com React, Vite e TypeScript.
 
 ---
 
 ## Pré-requisitos
 
 - Node.js 22+
-- Backend MestreDocs rodando em `http://localhost:3000` (veja `backend/README.md`)
+- Backend GeraDoc rodando em `http://localhost:3000` (veja `backend/README.md`)
 
 ---
 
@@ -49,8 +49,6 @@ Frontend disponível em `http://localhost:8080`.
 npm run build    # gera a pasta dist/
 npm run preview  # serve a build localmente para validação
 ```
-
-Em produção o build é feito pelo Amplify Hosting a cada push na `main` (`amplify.yml`). O passo a passo do deploy está no [`DEPLOY.md`](DEPLOY.md).
 
 ---
 

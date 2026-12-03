@@ -128,10 +128,9 @@ interface DocumentPDFProps {
     date: string;
     plan?: 'free' | 'profissional' | 'empresarial';
     primaryColor?: string; // Added primaryColor
-    documentNumber?: number; // sequencial e persistido; ausente antes de o documento ser salvo
 }
 
-const DocumentPDF: React.FC<DocumentPDFProps> = ({ company, client, docType, services, total, date, plan, primaryColor = '#2563eb', documentNumber }) => (
+const DocumentPDF: React.FC<DocumentPDFProps> = ({ company, client, docType, services, total, date, plan, primaryColor = '#2563eb' }) => (
     <Document>
         <Page size="A4" style={styles.page}>
             {/* Watermark for Free Plan */}
@@ -144,7 +143,7 @@ const DocumentPDF: React.FC<DocumentPDFProps> = ({ company, client, docType, ser
                     opacity: 0.1,
                     zIndex: -1,
                 }}>
-                    <Text style={{ fontSize: 60, fontWeight: 'bold', color: '#000' }}>MESTREDOCS FREE</Text>
+                    <Text style={{ fontSize: 60, fontWeight: 'bold', color: '#000' }}>GERADOC FREE</Text>
                 </View>
             )}
 
@@ -165,7 +164,7 @@ const DocumentPDF: React.FC<DocumentPDFProps> = ({ company, client, docType, ser
                 </View>
                 <View>
                     <Text style={styles.docTitle}>{docType}</Text>
-                    <Text style={{ textAlign: 'right' }}>Nº {documentNumber != null ? String(documentNumber).padStart(4, '0') : '— (ao salvar)'}</Text>
+                    <Text style={{ textAlign: 'right' }}>Nº {Math.floor(Math.random() * 10000)}</Text>
                     <Text style={{ textAlign: 'right' }}>Data: {date}</Text>
                     {plan === 'free' && <Text style={{ textAlign: 'right', fontSize: 7, color: '#999', marginTop: 2 }}>Versão Gratuita</Text>}
                 </View>
@@ -215,7 +214,7 @@ const DocumentPDF: React.FC<DocumentPDFProps> = ({ company, client, docType, ser
 
             {/* Footer */}
             <Text style={styles.footer}>
-                Gerado profissionalmente via MestreDocs - O sistema do prestador de serviços.
+                Gerado profissionalmente via GeraDoc - O sistema do prestador de serviços.
             </Text>
         </Page>
     </Document>

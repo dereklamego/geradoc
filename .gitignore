@@ -25,8 +25,3 @@ dist-ssr
 
 .env
 backend/.env
-# taste-skill working files
-.taste-skill
-
-# Serverless Framework (deploy local)
-.serverless

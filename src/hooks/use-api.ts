@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 // --- DOCUMENTS ---
@@ -6,19 +6,16 @@ export const useDocuments = (params?: { page?: number; limit?: number; q?: strin
     return useQuery({
         queryKey: ['documents', params],
         queryFn: () => api.documents.list(params),
-        // Keep the current rows on screen while the next page / search loads.
-        placeholderData: keepPreviousData,
     });
 };
 
 export const useCreateDocument = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (doc: Parameters<typeof api.documents.create>[0]) =>
+        mutationFn: (doc: { title: string; content: any; templateId?: string }) =>
             api.documents.create(doc),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['documents'] });
-            queryClient.invalidateQueries({ queryKey: ['clients'] });
         },
     });
 };
@@ -78,32 +75,23 @@ export const useCreatePortal = () => {
     });
 };
 
-// O usuário logado NÃO é carregado por aqui: a única fonte é o store
-// (useUser / fetchMe em useAppStore), já normalizado para o formato do front.
+// --- ME (current user) ---
+export const useMe = () => {
+    return useQuery({
+        queryKey: ['me'],
+        queryFn: () => api.auth.me(),
+        retry: false,
+    });
+};
+
+// Alias for useMe — used by Dashboard and other pages
+export const useProfile = useMe;
 
 // --- CLIENTS ---
 export const useClients = () => {
     return useQuery({
         queryKey: ['clients'],
         queryFn: () => api.clients.list(),
-    });
-};
-
-export const useClient = (id: string | undefined) => {
-    return useQuery({
-        queryKey: ['clients', id],
-        queryFn: () => api.clients.get(id!),
-        enabled: !!id,
-        retry: false,
-    });
-};
-
-export const useClientDocuments = (id: string | undefined) => {
-    return useQuery({
-        queryKey: ['clients', id, 'documents'],
-        queryFn: () => api.clients.documents(id!),
-        enabled: !!id,
-        retry: false,
     });
 };
 

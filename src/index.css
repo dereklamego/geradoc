@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -5,70 +6,72 @@
 
 @layer base {
   :root {
-    /* Paleta "papel e caneta", a mesma do site público (--g-*). */
-    --background: 90 11% 97%;          /* #f7f8f6 papel */
-    --foreground: 210 34% 13%;         /* #15202b tinta */
+    /* GeraDoc Brand Colors - Extracted from Logo */
+    --background: 200 20% 98%;
+    --foreground: 210 30% 18%;
 
     --card: 0 0% 100%;
-    --card-foreground: 210 34% 13%;
+    --card-foreground: 210 30% 18%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 210 34% 13%;
+    --popover-foreground: 210 30% 18%;
 
-    /* Ação: verde escuro do logo, texto branco com contraste 5:1 */
-    --primary: 144 62% 31%;            /* #1e7f45 */
+    /* Primary: Green from pen/document corner */
+    --primary: 110 45% 55%;
     --primary-foreground: 0 0% 100%;
 
-    /* Laranja do capacete, para avisos e um destaque raro */
-    --secondary: 39 96% 48%;           /* #f29f05 */
-    --secondary-foreground: 210 34% 13%;
+    /* Secondary: Orange from helmet */
+    --secondary: 38 91% 55%;
+    --secondary-foreground: 210 30% 15%;
 
-    --muted: 84 15% 93%;               /* #eff1ec */
-    --muted-foreground: 210 13% 34%;   /* #4b5661 */
+    /* Muted: Light grayish blue */
+    --muted: 200 20% 94%;
+    --muted-foreground: 210 15% 45%;
 
-    /* Fundo de hover e item ativo: um passo de tom, não uma cor */
-    --accent: 100 12% 89%;             /* #e2e7df */
-    --accent-foreground: 210 34% 13%;
+    /* Accent: Blue from pen tip/dots */
+    --accent: 200 70% 55%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 68% 44%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 94 10% 87%;              /* #dce1d9 */
-    --input: 94 10% 82%;
-    --ring: 144 62% 31%;
+    --border: 200 20% 88%;
+    --input: 200 20% 88%;
+    --ring: 110 45% 55%;
 
-    --radius: 0.5rem;
+    --radius: 0.875rem;
 
     /* Extended Brand Tokens */
-    --brand-green: 144 62% 31%;
-    --brand-orange: 39 96% 48%;
-    --brand-blue: 210 34% 13%;
-    --brand-navy: 210 34% 13%;
+    --brand-green: 110 45% 55%;
+    --brand-orange: 38 91% 55%;
+    --brand-blue: 200 70% 55%;
+    --brand-navy: 210 30% 18%;
 
-    /* Mantidos por compatibilidade: agora são cores chapadas, sem degradê */
-    --gradient-primary: hsl(144 62% 31%);
-    --gradient-secondary: hsl(39 96% 48%);
-    --gradient-accent: hsl(210 34% 13%);
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(110 45% 55%) 0%, hsl(130 50% 45%) 100%);
+    --gradient-secondary: linear-gradient(135deg, hsl(38 91% 55%) 0%, hsl(28 90% 50%) 100%);
+    --gradient-accent: linear-gradient(135deg, hsl(200 70% 55%) 0%, hsl(210 80% 50%) 100%);
 
-    /* Sombras só no que flutua (menus, diálogos) */
-    --shadow-sm: none;
-    --shadow-card: none;
-    --shadow-card-hover: none;
-    --shadow-primary: none;
+    /* Shadows */
+    --shadow-sm: 0 1px 2px 0 hsl(210 30% 18% / 0.05);
+    --shadow-card: 0 4px 20px -4px hsl(210 30% 18% / 0.08);
+    --shadow-card-hover: 0 8px 30px -4px hsl(210 30% 18% / 0.12);
+    --shadow-primary: 0 4px 14px -2px hsl(110 45% 55% / 0.35);
 
-    --success: 144 62% 31%;
+    /* Success/Warning states using brand colors */
+    --success: 110 45% 50%;
     --success-foreground: 0 0% 100%;
-    --warning: 39 96% 48%;
-    --warning-foreground: 210 34% 13%;
+    --warning: 38 91% 55%;
+    --warning-foreground: 210 30% 15%;
 
-    --sidebar-background: 84 15% 93%;  /* #eff1ec */
-    --sidebar-foreground: 210 34% 13%;
-    --sidebar-primary: 144 62% 31%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 210 30% 18%;
+    --sidebar-primary: 110 45% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 100 12% 86%;
-    --sidebar-accent-foreground: 210 34% 13%;
-    --sidebar-border: 94 10% 87%;
-    --sidebar-ring: 144 62% 31%;
+    --sidebar-accent: 200 20% 96%;
+    --sidebar-accent-foreground: 210 30% 18%;
+    --sidebar-border: 200 20% 90%;
+    --sidebar-ring: 110 45% 55%;
   }
 
   .dark {
@@ -118,8 +121,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Cabinet Grotesk', system-ui, sans-serif;
-    font-size: 16px;
+    font-family: 'Inter', system-ui, sans-serif;
   }
 
   h1,
@@ -128,8 +130,8 @@
   h4,
   h5,
   h6 {
-    font-family: 'Cabinet Grotesk', system-ui, sans-serif;
-    @apply font-extrabold tracking-tight;
+    font-family: 'Nunito', system-ui, sans-serif;
+    @apply font-bold tracking-tight;
   }
 }
 
@@ -139,11 +141,11 @@
   }
 
   .font-display {
-    font-family: 'Cabinet Grotesk', system-ui, sans-serif;
+    font-family: 'Nunito', system-ui, sans-serif;
   }
 
   .font-body {
-    font-family: 'Cabinet Grotesk', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, sans-serif;
   }
 
   .gradient-primary {
@@ -169,102 +171,4 @@
   .shadow-primary {
     box-shadow: var(--shadow-primary);
   }
-}
-/* ------------------------------------------------------------------
-   Site público (landing e páginas de recursos).
-   Escopo: tudo sob .site, para não alterar as telas do app.
-   ------------------------------------------------------------------ */
-:root {
-  /* Paleta "papel e caneta": um fundo de papel, uma tinta quase preta,
-     um verde escuro só na ação e o laranja do capacete num único detalhe.
-     Os nomes antigos (green/orange/blue) continuam existindo como campos
-     claros, para que as páginas de recursos herdem a paleta nova. */
-  --g-paper: #f7f8f6;
-  --g-white: #ffffff;
-  --g-mist: #eff1ec;
-  --g-navy: #15202b;
-  --g-navy-deep: #0d151d;
-  --g-soft: #4b5661;
-  --g-accent: #1e7f45;
-  --g-accent-deep: #17663a;
-  --g-leaf: #86d69a;
-  --g-helmet: #f29f05;
-
-  --g-green: #dcebdc;
-  --g-green-deep: #1e7f45;
-  --g-orange: #eff1ec;
-  --g-orange-deep: #15202b;
-  --g-blue: #e4e9e6;
-  --g-blue-deep: #15202b;
-
-  --g-margin: clamp(16px, 2vw, 32px);
-  --g-small: 0.875rem;
-  --g-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
-  --g-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-  --g-head: clamp(2.5rem, 1.2rem + 5vw, 5.5rem);
-  --g-ease: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.site {
-  font-family: 'Cabinet Grotesk', system-ui, sans-serif;
-  font-size: var(--g-body);
-  line-height: 1.5;
-  font-feature-settings: "tnum" 0;
-}
-.site h1, .site h2, .site h3, .site h4 {
-  font-family: 'Cabinet Grotesk', system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 0.95;
-}
-.site .g-wrap { padding-left: var(--g-margin); padding-right: var(--g-margin); }
-.site .g-head { font-size: var(--g-head); }
-.site .g-lead { font-size: var(--g-lead); line-height: 1.3; }
-.site .g-small { font-size: var(--g-small); }
-.site .g-num { font-variant-numeric: tabular-nums; }
-
-/* Botão: retângulo chapado, cantos retos. */
-.site .g-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 52px; padding: 0 1.5rem;
-  font-weight: 800; font-size: 1.0625rem; letter-spacing: -0.01em;
-  background: var(--g-accent); color: #fff;
-  transition: transform .18s var(--g-ease), background-color .18s var(--g-ease);
-}
-.site .g-btn:hover { background: var(--g-accent-deep); transform: translateY(-2px); }
-.site .g-btn--ink { background: var(--g-navy); color: #fff; }
-.site .g-btn--ink:hover { background: var(--g-navy-deep); }
-.site .g-btn:active { transform: translateY(1px) scale(.98); }
-.site .g-btn--paper { background: var(--g-paper); color: var(--g-navy); }
-.site .g-btn--paper:hover { background: var(--g-mist); }
-.site .g-btn--green { background: var(--g-accent); color: #fff; }
-.site .g-btn--green:hover { background: var(--g-accent-deep); }
-
-.site .g-link {
-  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
-  text-decoration-color: transparent;
-  transition: text-decoration-color .18s var(--g-ease);
-}
-.site .g-link:hover { text-decoration-color: currentColor; }
-
-.site :focus-visible { outline: 3px solid var(--g-navy); outline-offset: 3px; }
-.site .on-dark :focus-visible, .site .on-dark:focus-visible { outline-color: var(--g-paper); }
-
-/* Folhas de cor empilhadas (recursos). */
-.site .g-sheet { position: sticky; }
-@media (max-width: 767px) { .site .g-sheet { top: calc(var(--i) * 52px) !important; } }
-
-/* Fichas da FAQ: aba recortada junto com o cartão. */
-.site .g-card {
-  --tab-w: 200px; --tab-h: 40px;
-  clip-path: polygon(
-    var(--tab-x) 0, calc(var(--tab-x) + var(--tab-w)) 0,
-    calc(var(--tab-x) + var(--tab-w)) var(--tab-h), 100% var(--tab-h),
-    100% 100%, 0 100%, 0 var(--tab-h), var(--tab-x) var(--tab-h)
-  );
-}
-@media (max-width: 767px) { .site .g-card { --tab-w: 120px; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .site *, .site *::before, .site *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

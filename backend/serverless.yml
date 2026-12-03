@@ -1,22 +1,13 @@
-# Serverless Framework v4 dashboard organization (auth via SERVERLESS_ACCESS_KEY in CI)
-org: dereklamegouokp
-service: mestredocs-backend
+service: geradoc-backend
 
-frameworkVersion: '4'
+frameworkVersion: '3'
 
 custom:
-  # Auth cookie name per stage: prod keeps the plain name; every other stage
-  # gets its own, so sessions never leak between environments on one domain.
-  authCookieName:
-    prod: mestredocs_token
-    dev: mestredocs_dev_token
   # Custom domain for the API (requires an ACM certificate in the SAME region
   # as provider.region, and a Route 53 hosted zone for the root domain).
-  # Off until API_DOMAIN_ENABLED=true; with autoDomain the mapping is created
-  # on deploy (no separate `serverless create_domain` step needed).
+  # Run `npx serverless create_domain` once before the first deploy to
+  # provision the domain mapping (see backend/README.md).
   customDomain:
-    enabled: ${env:API_DOMAIN_ENABLED, 'false'}
-    autoDomain: true
     domainName: ${env:API_DOMAIN, ''}
     basePath: ''
     stage: ${self:provider.stage}
@@ -26,18 +17,10 @@ custom:
 provider:
   name: aws
   runtime: nodejs22.x
-  region: us-east-2   # home region of the AWS project (us-east-1 is blocked by the account SCP)
-  # Always deploy with the personal AWS profile, never with whatever the
-  # default credentials happen to be. Override only on purpose:
-  # AWS_PROFILE=outro npx serverless deploy --aws-profile outro
-  profile: ${env:AWS_DEPLOY_PROFILE, 'mestredocs'}
-  stage: ${opt:stage, 'dev'}
+  region: us-east-1
+  stage: dev
   environment:
     NODE_ENV: ${env:NODE_ENV, 'production'}
-    APP_STAGE: ${sls:stage}
-    AUTH_COOKIE_NAME: ${self:custom.authCookieName.${sls:stage}, 'mestredocs_other_token'}
-    # Neon: use the POOLED connection string here (host with "-pooler"),
-    # e.g. ...-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=1
     DATABASE_URL: ${env:DATABASE_URL}
     JWT_SECRET: ${env:JWT_SECRET}
     PORT: 3000
@@ -45,38 +28,110 @@ provider:
     STRIPE_PUBLIC_KEY: ${env:STRIPE_PUBLIC_KEY, ''}
     STRIPE_SECRET_KEY: ${env:STRIPE_SECRET_KEY, ''}
     STRIPE_WEBHOOK_SECRET: ${env:STRIPE_WEBHOOK_SECRET, ''}
-    STRIPE_PRICE_PRO_MONTHLY: ${env:STRIPE_PRICE_PRO_MONTHLY, ''}
-    STRIPE_PRICE_PRO_QUARTERLY: ${env:STRIPE_PRICE_PRO_QUARTERLY, ''}
-    STRIPE_PRICE_PRO_YEARLY: ${env:STRIPE_PRICE_PRO_YEARLY, ''}
-    STRIPE_PRICE_BUSINESS_MONTHLY: ${env:STRIPE_PRICE_BUSINESS_MONTHLY, ''}
-    STRIPE_PRICE_BUSINESS_QUARTERLY: ${env:STRIPE_PRICE_BUSINESS_QUARTERLY, ''}
-    STRIPE_PRICE_BUSINESS_YEARLY: ${env:STRIPE_PRICE_BUSINESS_YEARLY, ''}
     COOKIE_SAMESITE: ${env:COOKIE_SAMESITE, 'none'}
     COOKIE_DOMAIN: ${env:COOKIE_DOMAIN, ''}
-    RESEND_API_KEY: ${env:RESEND_API_KEY, ''}
-    EMAIL_FROM: ${env:EMAIL_FROM, ''}
-    GOOGLE_CLIENT_ID: ${env:GOOGLE_CLIENT_ID, ''}
 
-# Ship only the bundled handler, the production node_modules and the Prisma
-# schema. Dev dependencies are left out automatically by the framework.
-package:
-  patterns:
-    - '!**'
-    - 'dist/handler.js'
-    - 'package.json'
-    - 'prisma/schema.prisma'
-    - 'node_modules/**'
-    # Prisma engine for the local machine (Debian/Ubuntu); Lambda uses rhel.
-    - '!node_modules/.prisma/client/libquery_engine-debian*'
-    - '!node_modules/@prisma/engines/**'
-    - '!node_modules/prisma/**'
-
-# The whole Fastify app runs in a single function behind a catch-all route.
 functions:
+  authRegister:
+    handler: dist/functions/auth/auth.handler.register
+    events:
+      - httpApi:
+          path: /api/auth/register
+          method: POST
+
+  authLogin:
+    handler: dist/functions/auth/auth.handler.login
+    events:
+      - httpApi:
+          path: /api/auth/login
+          method: POST
+
+  authMe:
+    handler: dist/functions/auth/auth.handler.me
+    events:
+      - httpApi:
+          path: /api/auth/me
+          method: GET
+
+  docList:
+    handler: dist/functions/documents/documents.handler.list
+    events:
+      - httpApi:
+          path: /api/documents
+          method: GET
+
+  docCreate:
+    handler: dist/functions/documents/documents.handler.create
+    events:
+      - httpApi:
+          path: /api/documents
+          method: POST
+
+  docGet:
+    handler: dist/functions/documents/documents.handler.get
+    events:
+      - httpApi:
+          path: /api/documents/{id}
+          method: GET
+
+  docUpdate:
+    handler: dist/functions/documents/documents.handler.update
+    events:
+      - httpApi:
+          path: /api/documents/{id}
+          method: PATCH
+
+  docDelete:
+    handler: dist/functions/documents/documents.handler.remove
+    events:
+      - httpApi:
+          path: /api/documents/{id}
+          method: DELETE
+
+  docAutosave:
+    handler: dist/functions/documents/documents.handler.autosave
+    events:
+      - httpApi:
+          path: /api/documents/{id}/autosave
+          method: PUT
+
+  docExport:
+    handler: dist/functions/documents/documents.handler.export
+    events:
+      - httpApi:
+          path: /api/documents/{id}/export
+          method: GET
+
+  payPlans:
+    handler: dist/functions/payments/payments.handler.getPlans
+    events:
+      - httpApi:
+          path: /api/payments/plans
+          method: GET
+
+  payCheckout:
+    handler: dist/functions/payments/payments.handler.createCheckout
+    events:
+      - httpApi:
+          path: /api/payments/create-checkout-session
+          method: POST
+
+  payPortal:
+    handler: dist/functions/payments/payments.handler.createPortal
+    events:
+      - httpApi:
+          path: /api/payments/create-portal-session
+          method: POST
+
+  payWebhook:
+    handler: dist/functions/payments/payments.handler.webhook
+    events:
+      - httpApi:
+          path: /api/payments/webhook
+          method: POST
+
   api:
     handler: dist/handler.handler
-    timeout: 29
-    memorySize: 1024
     events:
       - httpApi: '*'
 

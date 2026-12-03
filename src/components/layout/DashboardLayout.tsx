@@ -1,107 +1,63 @@
 import React from 'react';
 import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/sidebar';
 import AppSidebar from './AppSidebar';
-import { useLocation, Outlet, Link, NavLink } from 'react-router-dom';
-import { planOf } from '@/lib/plans';
+import { useLocation, Outlet } from 'react-router-dom';
 import { useUser } from '@/store/useAppStore';
-import { FilePlus2, Files, LayoutDashboard, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 interface DashboardLayoutProps {
-    children?: React.ReactNode;
+    children: React.ReactNode;
 }
 
-const TITLES: Record<string, string> = {
-    '/app': 'Início',
-    '/app/gerador': 'Novo documento',
-    '/app/documentos': 'Documentos',
-    '/app/clientes': 'Clientes',
-    '/app/servicos': 'Catálogo de serviços',
-    '/app/perfil': 'Perfil da empresa',
-    '/app/assinatura': 'Minha assinatura',
-    '/app/pagamento': 'Pagamento',
-    '/app/relatorios': 'Relatórios',
-};
-
-const getTitle = (pathname: string) => {
-    if (TITLES[pathname]) return TITLES[pathname];
-    if (pathname.startsWith('/app/clientes/')) return 'Cliente';
-    return 'MestreDocs';
-};
-
-
-
-// No celular, as quatro telas do dia a dia ficam no polegar.
-const bottomNav = [
-    { title: 'Início', url: '/app', icon: LayoutDashboard, end: true },
-    { title: 'Novo', url: '/app/gerador', icon: FilePlus2, end: false },
-    { title: 'Documentos', url: '/app/documentos', icon: Files, end: false },
-    { title: 'Clientes', url: '/app/clientes', icon: Users, end: false },
-];
-
-const DashboardLayout: React.FC<DashboardLayoutProps> = () => {
+const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     const location = useLocation();
     const user = useUser();
-    const onGenerator = location.pathname === '/app/gerador';
+
+    // Map routes to titles
+    const getTitle = (pathname: string) => {
+        switch (pathname) {
+            case '/': return 'Painel';
+            case '/gerador': return 'Gerar Documento';
+            case '/clientes': return 'Gestão de Clientes';
+            case '/servicos': return 'Catálogo de Serviços';
+            case '/perfil': return 'Meu Perfil';
+            case '/admin': return 'Administração';
+            default: return 'GeraDoc';
+        }
+    };
 
     return (
         <SidebarProvider>
-            <div className="flex min-h-screen w-full bg-background">
+            <div className="flex min-h-screen w-full bg-slate-50/50">
                 <AppSidebar />
-                <SidebarInset className="bg-background">
-                    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-background/95 px-4 md:px-6 sticky top-0 z-10">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <SidebarTrigger aria-label="Abrir menu" />
-                            <h1 className="truncate text-xl font-extrabold tracking-tight text-foreground">
-                                {getTitle(location.pathname)}
-                            </h1>
-                        </div>
-                        <div className="flex items-center gap-4 shrink-0">
-                            <Link
-                                to="/app/assinatura"
-                                className="hidden sm:inline text-sm text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                                {`Plano ${planOf(user).label}`}
-                            </Link>
-                            {!onGenerator && (
-                                <Link
-                                    to="/app/gerador"
-                                    className="hidden md:inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[15px] font-bold text-primary-foreground transition-[background-color,transform] hover:bg-primary/90 active:scale-[0.98]"
+                <SidebarInset>
+                    <header className="flex h-16 shrink-0 items-center justify-between border-b px-6 bg-white sticky top-0 z-10">
+                        <div className="flex items-center gap-4">
+                            <SidebarTrigger />
+                            <div className="h-4 w-[1px] bg-border mx-2" />
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-lg font-semibold text-foreground">
+                                    {getTitle(location.pathname)}
+                                </h1>
+                                <Badge
+                                    variant={user?.plan && user.plan !== 'free' ? 'default' : 'secondary'}
+                                    className={cn(
+                                        "font-bold px-2 py-0 text-[10px] uppercase tracking-wider",
+                                        user?.plan && user.plan !== 'free' ? "bg-primary text-white" : "bg-slate-100 text-slate-500 border-slate-200"
+                                    )}
                                 >
-                                    <FilePlus2 className="h-4 w-4" />
-                                    Novo documento
-                                </Link>
-                            )}
+                                    {user?.plan === 'empresarial' ? 'Empresarial' : user?.plan === 'profissional' ? 'Profissional' : 'Gratuito'}
+                                </Badge>
+                            </div>
                         </div>
                     </header>
-                    <main className="flex-1 overflow-auto p-4 pb-28 md:p-6 lg:p-8">
-                        <div className="max-w-6xl mx-auto space-y-6">
+                    <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
+                        <div className="max-w-7xl mx-auto space-y-6">
                             <Outlet />
                         </div>
                     </main>
                 </SidebarInset>
-
-                <nav
-                    aria-label="Atalhos"
-                    className="md:hidden fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)]"
-                >
-                    {bottomNav.map((item) => (
-                        <NavLink
-                            key={item.url}
-                            to={item.url}
-                            end={item.end}
-                            className={({ isActive }) =>
-                                cn(
-                                    'flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-medium transition-colors active:bg-accent',
-                                    isActive ? 'text-primary' : 'text-muted-foreground',
-                                )
-                            }
-                        >
-                            <item.icon className="h-5 w-5" />
-                            {item.title}
-                        </NavLink>
-                    ))}
-                </nav>
             </div>
         </SidebarProvider>
     );

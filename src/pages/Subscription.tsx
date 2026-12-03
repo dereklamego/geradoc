@@ -101,11 +101,11 @@ const Subscription = () => {
       icon: null,
       features: [
         "2 documentos por mês",
-        "Marca d'água MestreDocs",
+        "Marca d'água GeraDoc",
         "Modelos básicos",
       ],
-      current: currentPlanId === "FREE",
-      action: currentPlanId === "FREE" ? "Plano Atual" : "Fazer downgrade",
+      current: user?.plan === "free",
+      action: user?.plan === "free" ? "Plano Atual" : "Fazer downgrade",
       popular: false,
     },
     {
@@ -123,9 +123,9 @@ const Subscription = () => {
         "Suporte prioritário",
       ],
       popular: true,
-      current: currentPlanId === "PROFISSIONAL",
+      current: user?.plan === "profissional",
       action:
-        currentPlanId === "PROFISSIONAL"
+        user?.plan === "profissional"
           ? "Plano Ativo"
           : isDowngrade(currentPlanId, "PROFISSIONAL")
             ? "Fazer downgrade"
@@ -149,9 +149,9 @@ const Subscription = () => {
         "Gerente de conta dedicado",
       ],
       popular: false,
-      current: currentPlanId === "EMPRESARIAL",
+      current: user?.plan === "empresarial",
       action:
-        currentPlanId === "EMPRESARIAL"
+        user?.plan === "empresarial"
           ? "Plano Ativo"
           : hasPaidPlan
             ? "Fazer upgrade"
@@ -203,7 +203,7 @@ const Subscription = () => {
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
       <div>
-        <h2 className="sr-only">Minha Assinatura</h2>
+        <h2 className="text-3xl font-bold tracking-tight">Minha Assinatura</h2>
         <p className="text-muted-foreground mt-1">
           Veja seu plano atual e as opções para crescer seu negócio.
         </p>
@@ -238,7 +238,7 @@ const Subscription = () => {
             >
               {cycleLabels[cycle]}
               {cycleDiscount[cycle] && billingCycle === cycle && (
-                <span className="absolute -top-2 -right-2 bg-primary text-white text-xs font-bold px-1.5 py-0.5 rounded-full leading-none">
+                <span className="absolute -top-2 -right-2 bg-green-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                   {cycleDiscount[cycle]}
                 </span>
               )}
@@ -254,19 +254,19 @@ const Subscription = () => {
             key={plan.id}
             className={`relative flex flex-col border-2 transition-all duration-300 ${
               plan.current
-                ? "border-primary bg-muted ring-2 ring-primary/30 md:-translate-y-2"
+                ? "border-green-500 bg-green-50 shadow-lg shadow-green-100 ring-2 ring-green-400/40 md:-translate-y-2"
                 : plan.popular
-                  ? "border-primary md:-translate-y-2"
+                  ? "border-primary shadow-lg md:-translate-y-2"
                   : "border-border"
             }`}
           >
             {plan.current && (
-              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 whitespace-nowrap">
+              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-green-500 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1 shadow-md whitespace-nowrap">
                 <CheckCircle2 className="h-3 w-3" /> Plano Atual
               </div>
             )}
             {!plan.current && plan.popular && (
-              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 whitespace-nowrap">
+              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full flex items-center gap-1 shadow-md whitespace-nowrap">
                 <Sparkles className="h-3 w-3" /> Mais Escolhido
               </div>
             )}
@@ -286,7 +286,7 @@ const Subscription = () => {
                 )}
               </div>
               {billingCycle !== "monthly" && plan.id !== "FREE" && (
-                <Badge variant="outline" className="mx-auto mt-2 text-primary border-primary bg-muted text-xs">
+                <Badge variant="outline" className="mx-auto mt-2 text-green-600 border-green-300 bg-green-50 text-xs">
                   {cycleDiscount[billingCycle]}
                 </Badge>
               )}
@@ -296,8 +296,8 @@ const Subscription = () => {
               <ul className="space-y-3 flex-1">
                 {plan.features.map((feature) => (
                   <li key={feature} className="flex items-center gap-3 text-sm text-muted-foreground">
-                    <div className="h-5 w-5 rounded-full bg-accent flex items-center justify-center flex-shrink-0">
-                      <Check className="h-3 w-3 text-primary" />
+                    <div className="h-5 w-5 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
+                      <Check className="h-3 w-3 text-green-600" />
                     </div>
                     {feature}
                   </li>
@@ -307,7 +307,7 @@ const Subscription = () => {
               <Button
                 onClick={() => handleSubscribe(plan.id as PlanId)}
                 disabled={plan.current || changingTo !== null}
-                className="w-full font-bold h-11"
+                className={`w-full font-bold h-11 ${plan.popular ? "shadow-md hover:shadow-lg" : ""}`}
                 variant={plan.popular ? "default" : "outline"}
               >
                 {changingTo === plan.id ? 'Processando...' : plan.action}

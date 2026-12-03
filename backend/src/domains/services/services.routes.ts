@@ -1,11 +1,16 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../../shared/db/prisma.ts';
-import { authenticate } from '../../shared/http/middlewares/auth.middleware.ts';
+
+async function jwtAuth(request: FastifyRequest, reply: FastifyReply) {
+    try {
+        await request.jwtVerify();
+    } catch (err) {
+        reply.status(401).send({ message: 'Unauthorized', code: 'UNAUTHORIZED' });
+    }
+}
 
 export async function servicesRoutes(app: FastifyInstance) {
-    // Uses the shared `authenticate` middleware so syncBilling runs here too
-    // (see documents.routes.ts for the full rationale).
-    app.addHook('preHandler', authenticate);
+    app.addHook('preHandler', jwtAuth);
 
     app.get('/', async (request, reply) => {
         const userId = (request.user as any).id;

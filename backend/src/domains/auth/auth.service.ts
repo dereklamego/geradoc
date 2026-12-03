@@ -32,11 +32,7 @@ export class AuthService {
             throw error;
         }
 
-        // Accounts created through Google have no password: password login
-        // fails exactly like a wrong password (no hint about the account).
-        const isPasswordValid = user.passwordHash
-            ? await argon2.verify(user.passwordHash, password)
-            : false;
+        const isPasswordValid = await argon2.verify(user.passwordHash, password);
         if (!isPasswordValid) {
             const error = new Error('Invalid credentials');
             (error as any).statusCode = 401;
@@ -44,29 +40,6 @@ export class AuthService {
         }
 
         return user;
-    }
-
-    // Sign in (or sign up) with an already-verified Google identity.
-    // `created` tells the caller whether this was a brand-new account.
-    async loginWithGoogle(identity: { googleId: string; email: string; name: string }) {
-        const byGoogleId = await this.authRepository.findByGoogleId(identity.googleId);
-        if (byGoogleId) return { user: byGoogleId, created: false };
-
-        // Same e-mail already registered with a password: link the Google
-        // account to it. Safe because Google has verified that e-mail.
-        const byEmail = await this.authRepository.findByEmail(identity.email);
-        if (byEmail) {
-            const user = await this.authRepository.linkGoogle(byEmail.id, identity.googleId);
-            return { user, created: false };
-        }
-
-        const user = await this.authRepository.create({
-            email: identity.email,
-            name: identity.name,
-            passwordHash: null,
-            googleId: identity.googleId,
-        });
-        return { user, created: true };
     }
 
     async getUserById(id: string) {

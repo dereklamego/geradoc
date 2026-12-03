@@ -60,13 +60,13 @@ const Payment = () => {
                     <ArrowLeft className="h-5 w-5" />
                 </Button>
                 <div>
-                    <h2 className="sr-only">Confirmar Assinatura</h2>
+                    <h2 className="text-3xl font-bold tracking-tight">Confirmar Assinatura</h2>
                     <p className="text-muted-foreground mt-1">Você será redirecionado ao Stripe Checkout para pagar com segurança.</p>
                 </div>
             </div>
 
             {/* Order Summary Card */}
-            <Card className="border-2 border-primary/20">
+            <Card className="border-2 border-primary/20 shadow-md">
                 <CardHeader className="pb-2">
                     <CardTitle className="text-lg flex items-center gap-2">
                         <Zap className="h-5 w-5 text-primary" />
@@ -92,7 +92,7 @@ const Payment = () => {
                     <Button
                         onClick={handleCheckout}
                         disabled={createCheckout.isPending}
-                        className="w-full h-12 font-bold text-base"
+                        className="w-full h-12 font-bold text-base shadow-md hover:shadow-lg"
                     >
                         <CreditCard className="h-5 w-5 mr-2" />
                         {createCheckout.isPending ? "Redirecionando..." : "Pagar com Stripe"}
@@ -100,7 +100,7 @@ const Payment = () => {
 
                     {/* Trust badges */}
                     <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-                        <ShieldCheck className="h-4 w-4 text-primary" />
+                        <ShieldCheck className="h-4 w-4 text-green-500" />
                         Pagamento 100% seguro via Stripe. Cancele quando quiser.
                     </div>
                 </CardFooter>

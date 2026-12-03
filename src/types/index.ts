@@ -56,7 +56,6 @@ export interface IService {
 // Documento Gerado
 export interface IDocument {
     id: string;
-    documentNumber: number; // sequencial por usuário, atribuído uma vez na criação
     type: 'Orçamento' | 'OS' | 'Recibo';
     clientId: string;
     clientName: string;

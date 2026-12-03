@@ -1,29 +1,19 @@
 ﻿import { prisma } from '../../shared/db/prisma.ts';
 import { CreateDocumentInput } from './documents.schema.ts';
 
-// Shared by findMany/count so the page and its total always agree.
-// The title is "<type> - <client name>", so a text search covers both; a
-// purely numeric search also matches the sequential document number.
-function buildListWhere(userId: string, search?: string) {
-    const where: any = {
-        userId,
-        isDeleted: false,
-    };
-
-    const term = search?.trim();
-    if (term) {
-        const or: any[] = [{ title: { contains: term, mode: 'insensitive' } }];
-        if (/^\d{1,9}$/.test(term)) or.push({ documentNumber: Number(term) });
-        where.OR = or;
-    }
-
-    return where;
-}
-
 export class DocumentRepository {
     async findMany(userId: string, skip: number, take: number, search?: string) {
+        const where: any = {
+            userId,
+            isDeleted: false,
+        };
+
+        if (search) {
+            where.title = { contains: search, mode: 'insensitive' };
+        }
+
         return prisma.document.findMany({
-            where: buildListWhere(userId, search),
+            where,
             skip,
             take,
             orderBy: { updatedAt: 'desc' },
@@ -32,37 +22,16 @@ export class DocumentRepository {
     }
 
     async count(userId: string, search?: string) {
-        return prisma.document.count({ where: buildListWhere(userId, search) });
-    }
+        const where: any = {
+            userId,
+            isDeleted: false,
+        };
 
-    // Every (non-deleted) document generated for one client, newest first.
-    async findByClient(userId: string, clientId: string) {
-        return prisma.document.findMany({
-            where: { userId, clientId, isDeleted: false },
-            orderBy: { createdAt: 'desc' },
-        });
-    }
+        if (search) {
+            where.title = { contains: search, mode: 'insensitive' };
+        }
 
-    async clientBelongsToUser(clientId: string, userId: string) {
-        const client = await prisma.client.findFirst({ where: { id: clientId, userId }, select: { id: true } });
-        return client !== null;
-    }
-
-    // --- Generator draft (one per user) ---
-    async findDraft(userId: string) {
-        return prisma.documentDraft.findUnique({ where: { userId } });
-    }
-
-    async saveDraft(userId: string, content: any) {
-        return prisma.documentDraft.upsert({
-            where: { userId },
-            create: { userId, content },
-            update: { content },
-        });
-    }
-
-    async deleteDraft(userId: string) {
-        await prisma.documentDraft.deleteMany({ where: { userId } });
+        return prisma.document.count({ where });
     }
 
     async findFirst(id: string, userId: string) {
@@ -72,25 +41,12 @@ export class DocumentRepository {
         });
     }
 
-    // Atomically claims the next document number for this user (so two
-    // concurrent creates never collide) and creates the document with it,
-    // in a single transaction.
-    async create(userId: string, data: CreateDocumentInput & { clientId?: string | null }) {
-        return prisma.$transaction(async (tx) => {
-            const user = await tx.user.update({
-                where: { id: userId },
-                data: { nextDocumentNumber: { increment: 1 } },
-                select: { nextDocumentNumber: true },
-            });
-            const documentNumber = user.nextDocumentNumber - 1;
-
-            return tx.document.create({
-                data: {
-                    ...data,
-                    documentNumber,
-                    userId,
-                },
-            });
+    async create(userId: string, data: CreateDocumentInput) {
+        return prisma.document.create({
+            data: {
+                ...data,
+                userId,
+            },
         });
     }
 

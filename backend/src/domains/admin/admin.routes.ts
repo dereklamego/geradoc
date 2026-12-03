@@ -1,7 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../../shared/db/prisma.ts';
 import { authenticate, UserPayload } from '../../shared/http/middlewares/auth.middleware.ts';
-import { notifyPlanChanged } from '../../shared/email/notifications.ts';
 
 const PLAN_PRICE: Record<string, number> = {
     PROFISSIONAL: 29.90,
@@ -150,7 +149,7 @@ export async function adminRoutes(app: FastifyInstance) {
         const updated = await prisma.user.update({
             where: { id },
             data: { plan, scheduledPlan: null, scheduledPlanChangeAt: null },
-            select: { id: true, plan: true, name: true, email: true },
+            select: { id: true, plan: true },
         });
         if (current && current.plan !== plan) {
             await prisma.planEvent.create({
@@ -162,9 +161,8 @@ export async function adminRoutes(app: FastifyInstance) {
                     actorId: actor.id,
                 },
             });
-            await notifyPlanChanged(updated, { fromPlan: current.plan, toPlan: plan, kind: 'changed', effectiveAt: null });
         }
-        return reply.send({ id: updated.id, plan: updated.plan });
+        return reply.send(updated);
     });
 
     // GET /api/admin/events — plan change audit log

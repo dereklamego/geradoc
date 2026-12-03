@@ -15,15 +15,7 @@ export class AuthRepository {
         });
     }
 
-    async findByGoogleId(googleId: string) {
-        return prisma.user.findUnique({ where: { googleId } });
-    }
-
-    async linkGoogle(userId: string, googleId: string) {
-        return prisma.user.update({ where: { id: userId }, data: { googleId } });
-    }
-
-    async create(data: { email: string; passwordHash: string | null; name: string; googleId?: string }) {
+    async create(data: { email: string; passwordHash: string; name: string }) {
         return prisma.user.create({
             data,
         });

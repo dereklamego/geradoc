@@ -5,13 +5,11 @@ import type { FastifyInstance } from 'fastify';
 // --- MOCK ---
 // In E2E tests we isolate the database layer. The 'prisma' client
 // is mocked so no real PostgreSQL connection is needed.
-vi.mock('../../src/shared/db/prisma.js', () => {
-    const prismaMock: any = {
+vi.mock('../../src/shared/db/prisma.js', () => ({
+    prisma: {
         user: {
             findUnique: vi.fn(),
             create: vi.fn(),
-            update: vi.fn(),
-            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         },
         document: {
             findMany: vi.fn(),
@@ -20,21 +18,8 @@ vi.mock('../../src/shared/db/prisma.js', () => {
             count: vi.fn(),
             update: vi.fn(),
         },
-        client: {
-            findFirst: vi.fn(),
-        },
-        documentDraft: {
-            findUnique: vi.fn(),
-            upsert: vi.fn(),
-            deleteMany: vi.fn(),
-        },
-    };
-    // documents.repository.create() runs inside a transaction; the callback
-    // just needs the same mocked client, since these tests don't assert
-    // transactional isolation.
-    prismaMock.$transaction = vi.fn((callback: any) => callback(prismaMock));
-    return { prisma: prismaMock };
-});
+    },
+}));
 
 import { prisma } from '../../src/shared/db/prisma.js';
 
@@ -64,23 +49,17 @@ describe('Documents E2E', () => {
     // POST /api/documents
     // ============================================================
     describe('POST /api/documents', () => {
-        it('should create a document for an EMPRESARIAL user (no limit)', async () => {
+        it('should create a document for a PREMIUM user (no limit)', async () => {
             // Arrange
             vi.mocked(prisma.user.findUnique).mockResolvedValue({
                 id: 'user-e2e-id',
-                plan: 'EMPRESARIAL',
-                monthlyUsage: 500,
-                currentPeriodEnd: new Date(Date.now() + 86_400_000),
-            } as any);
-            vi.mocked(prisma.user.update).mockResolvedValue({
-                nextDocumentNumber: 2, // claimed number is nextDocumentNumber - 1 = 1
+                plan: 'PREMIUM',
             } as any);
             vi.mocked(prisma.document.create).mockResolvedValue({
                 id: 'doc-new-id',
                 title: 'Contrato de Prestação de Serviços',
                 content: { text: 'content here' },
                 userId: 'user-e2e-id',
-                documentNumber: 1,
                 version: 1,
                 status: 'DRAFT',
                 isDeleted: false,
@@ -108,14 +87,14 @@ describe('Documents E2E', () => {
             expect(body.version).toBe(1);
         });
 
-        it('should return 403 when FREE user reaches the monthly document limit', async () => {
-            // Arrange — FREE allows 2 documents per billing period
+        it('should return 403 when FREE user exceeds 5 document limit', async () => {
+            // Arrange
             vi.mocked(prisma.user.findUnique).mockResolvedValue({
                 id: 'user-e2e-id',
                 plan: 'FREE',
-                monthlyUsage: 2,
-                currentPeriodEnd: new Date(Date.now() + 86_400_000),
             } as any);
+            // Simulate 5 documents already existing
+            vi.mocked(prisma.document.count).mockResolvedValue(5);
 
             // Act
             const response = await app.inject({

@@ -76,16 +76,10 @@ export const handlers = [
     }),
 
     // --- DOCUMENTS ---
-    http.get('/api/documents', async ({ request }) => {
+    http.get('/api/documents', async () => {
         await delay(750);
-        // Mesmo formato paginado do backend real: { items, total, page, limit }.
-        const url = new URL(request.url);
-        const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 10));
-        const q = (url.searchParams.get('q') || '').toLowerCase();
-        const docs = db.getDocuments().filter((d) => !q || d.clientName.toLowerCase().includes(q));
-        const items = docs.slice((page - 1) * limit, page * limit);
-        return HttpResponse.json({ items, total: docs.length, page, limit });
+        const docs = db.getDocuments();
+        return HttpResponse.json(docs);
     }),
 
     http.post('/api/documents', async ({ request }) => {

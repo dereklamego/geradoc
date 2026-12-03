@@ -142,15 +142,15 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-3xl font-bold tracking-tight text-foreground">Painel de Controle SaaS</h2>
-                    <p className="text-muted-foreground mt-1 text-sm font-medium uppercase tracking-tight opacity-70">Monitoramento e Gestão da Plataforma MestreDocs</p>
+                    <h2 className="text-3xl font-bold tracking-tight text-slate-900">Painel de Controle SaaS</h2>
+                    <p className="text-slate-500 mt-1 text-sm font-medium uppercase tracking-tight opacity-70">Monitoramento e Gestão da Plataforma GeraDoc</p>
                 </div>
                 <div className="flex gap-2">
                     <Button variant="outline" className="gap-2" onClick={fetchStats} disabled={loadingStats}>
                         {loadingStats ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                         Atualizar
                     </Button>
-                    <Button className="gap-2 bg-muted-foreground">
+                    <Button className="gap-2 bg-slate-900">
                         <CalendarDays className="h-4 w-4" />
                         {new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
                     </Button>
@@ -163,11 +163,11 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                 className="space-y-6"
             >
                 <TabsList className="bg-white p-1 border shadow-sm">
-                    <TabsTrigger value="overview" className="data-[state=active]:bg-muted data-[state=active]:text-foreground">Comercial</TabsTrigger>
-                    <TabsTrigger value="users" className="data-[state=active]:bg-muted data-[state=active]:text-foreground">Usuários</TabsTrigger>
-                    <TabsTrigger value="finance" className="data-[state=active]:bg-muted data-[state=active]:text-foreground">Financeiro</TabsTrigger>
-                    <TabsTrigger value="events" className="data-[state=active]:bg-muted data-[state=active]:text-foreground">Eventos de Plano</TabsTrigger>
-                    <TabsTrigger value="logs" className="data-[state=active]:bg-muted data-[state=active]:text-foreground">Logs e Monitoring</TabsTrigger>
+                    <TabsTrigger value="overview" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Comercial</TabsTrigger>
+                    <TabsTrigger value="users" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Usuários</TabsTrigger>
+                    <TabsTrigger value="finance" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Financeiro</TabsTrigger>
+                    <TabsTrigger value="events" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Eventos de Plano</TabsTrigger>
+                    <TabsTrigger value="logs" className="data-[state=active]:bg-slate-100 data-[state=active]:text-slate-900">Logs e Monitoring</TabsTrigger>
                 </TabsList>
 
                 {/* ── OVERVIEW ── */}
@@ -176,23 +176,23 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         {/* MRR */}
                         <Card className="border-none shadow-sm bg-white">
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardTitle className="text-xs font-bold text-muted-foreground">MRR (Receita Mensal)</CardTitle>
-                                <DollarSign className="h-4 w-4 text-primary" />
+                                <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">MRR (Receita Mensal)</CardTitle>
+                                <DollarSign className="h-4 w-4 text-emerald-500" />
                             </CardHeader>
                             <CardContent>
                                 {loadingStats ? (
-                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
                                 ) : (
                                     <>
                                         <div className="text-3xl font-bold">R$ {fmt(stats?.mrr ?? 0)}</div>
-                                        <div className={cn("flex items-center gap-1 mt-1 text-xs font-bold", stats?.mrrGrowth >= 0 ? "text-primary" : "text-rose-600")}>
+                                        <div className={cn("flex items-center gap-1 mt-1 text-xs font-bold", stats?.mrrGrowth >= 0 ? "text-emerald-600" : "text-rose-600")}>
                                             {stats?.mrrGrowth != null ? (
                                                 <>
                                                     {stats.mrrGrowth >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                                                     {stats.mrrGrowth >= 0 ? '+' : ''}{stats.mrrGrowth}% vs mês passado
                                                 </>
                                             ) : (
-                                                <span className="text-muted-foreground">Primeiro mês</span>
+                                                <span className="text-slate-400">Primeiro mês</span>
                                             )}
                                         </div>
                                     </>
@@ -203,16 +203,16 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         {/* Usuários */}
                         <Card className="border-none shadow-sm bg-white">
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardTitle className="text-xs font-bold text-muted-foreground">Usuários Ativos</CardTitle>
-                                <Users className="h-4 w-4 text-primary" />
+                                <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Usuários Ativos</CardTitle>
+                                <Users className="h-4 w-4 text-blue-500" />
                             </CardHeader>
                             <CardContent>
                                 {loadingStats ? (
-                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
                                 ) : (
                                     <>
                                         <div className="text-3xl font-bold">{stats?.activeUsers ?? 0}</div>
-                                        <div className="flex items-center gap-1 mt-1 text-xs text-primary font-bold">
+                                        <div className="flex items-center gap-1 mt-1 text-xs text-blue-600 font-bold">
                                             <UserPlus className="h-3 w-3" /> {stats?.newThisWeek ?? 0} novos esta semana
                                         </div>
                                     </>
@@ -223,12 +223,12 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         {/* Documentos */}
                         <Card className="border-none shadow-sm bg-white">
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardTitle className="text-xs font-bold text-muted-foreground">Documentos hoje</CardTitle>
+                                <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Documentos hoje</CardTitle>
                                 <FileText className="h-4 w-4 text-amber-500" />
                             </CardHeader>
                             <CardContent>
                                 {loadingStats ? (
-                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
                                 ) : (
                                     <>
                                         <div className="text-3xl font-bold">{stats?.docsToday ?? 0}</div>
@@ -247,16 +247,16 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         {/* Churn */}
                         <Card className="border-none shadow-sm bg-white">
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardTitle className="text-xs font-bold text-muted-foreground">Churn Rate</CardTitle>
+                                <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider">Churn Rate</CardTitle>
                                 <AlertCircle className="h-4 w-4 text-rose-500" />
                             </CardHeader>
                             <CardContent>
                                 {loadingStats ? (
-                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-6 w-6 animate-spin text-slate-300" />
                                 ) : (
                                     <>
                                         <div className="text-3xl font-bold">{stats?.churnRate ?? '0.0'}%</div>
-                                        <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground font-bold">
+                                        <div className="flex items-center gap-1 mt-1 text-xs text-slate-500 font-bold">
                                             Cancelamentos neste ciclo
                                         </div>
                                     </>
@@ -270,8 +270,8 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <Card className="border-none shadow-sm bg-white">
                                 <CardHeader className="pb-2">
-                                    <CardTitle className="text-xs font-bold text-muted-foreground flex items-center gap-2">
-                                        <Users className="h-4 w-4 text-muted-foreground" /> Gratuito
+                                    <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                                        <Users className="h-4 w-4 text-slate-400" /> Gratuito
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent>
@@ -281,7 +281,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                             </Card>
                             <Card className="border-none shadow-sm bg-white">
                                 <CardHeader className="pb-2">
-                                    <CardTitle className="text-xs font-bold text-muted-foreground flex items-center gap-2">
+                                    <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
                                         <Zap className="h-4 w-4 text-primary" /> Profissional
                                     </CardTitle>
                                 </CardHeader>
@@ -292,7 +292,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                             </Card>
                             <Card className="border-none shadow-sm bg-white">
                                 <CardHeader className="pb-2">
-                                    <CardTitle className="text-xs font-bold text-muted-foreground flex items-center gap-2">
+                                    <CardTitle className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
                                         <Building2 className="h-4 w-4 text-purple-500" /> Empresarial
                                     </CardTitle>
                                 </CardHeader>
@@ -321,12 +321,12 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         <CardContent className="p-0">
                             {loadingUsers ? (
                                 <div className="flex items-center justify-center py-16">
-                                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
                                 </div>
                             ) : (
                                 <Table>
                                     <TableHeader>
-                                        <TableRow className="bg-muted/60">
+                                        <TableRow className="bg-slate-50/50">
                                             <TableHead className="pl-6">Usuário</TableHead>
                                             <TableHead>Plano</TableHead>
                                             <TableHead>Papel</TableHead>
@@ -338,9 +338,9 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                     </TableHeader>
                                     <TableBody>
                                         {users.map((user) => (
-                                            <TableRow key={user.id} className="hover:bg-muted/60 transition-colors">
+                                            <TableRow key={user.id} className="hover:bg-slate-50/30 transition-colors">
                                                 <TableCell className="pl-6">
-                                                    <div className="font-semibold text-foreground">{user.name}</div>
+                                                    <div className="font-semibold text-slate-900">{user.name}</div>
                                                     <div className="text-xs text-muted-foreground">{user.email}</div>
                                                 </TableCell>
                                                 <TableCell>
@@ -355,15 +355,15 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                     <Badge className={cn(
                                                         "bg-transparent border font-medium",
                                                         user.role === 'ADMIN' ? "text-purple-700 border-purple-300" :
-                                                        user.role === 'BETA' ? "text-primary border-primary" :
-                                                        "text-foreground border-border"
+                                                        user.role === 'BETA' ? "text-blue-600 border-blue-300" :
+                                                        "text-slate-600 border-slate-300"
                                                     )}>
                                                         {roleLabel[user.role] ?? user.role}
                                                     </Badge>
                                                 </TableCell>
                                                 <TableCell className="text-center font-bold">{user._count?.documents ?? 0}</TableCell>
                                                 <TableCell className="text-center">
-                                                    <span className={cn("font-medium text-sm", user.monthlyUsage > 0 ? "text-foreground" : "text-muted-foreground")}>
+                                                    <span className={cn("font-medium text-sm", user.monthlyUsage > 0 ? "text-slate-900" : "text-slate-400")}>
                                                         {user.monthlyUsage}
                                                     </span>
                                                 </TableCell>
@@ -384,7 +384,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                         <DropdownMenuContent align="end" className="w-56">
                                                             <DropdownMenuLabel>Alterar Plano</DropdownMenuLabel>
                                                             <DropdownMenuItem onClick={() => handleSetPlan(user.id, 'FREE')} disabled={user.plan === 'FREE'} className="gap-2">
-                                                                <Users className="h-4 w-4 text-muted-foreground" /> Gratuito
+                                                                <Users className="h-4 w-4 text-slate-500" /> Gratuito
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onClick={() => handleSetPlan(user.id, 'PROFISSIONAL')} disabled={user.plan === 'PROFISSIONAL'} className="gap-2">
                                                                 <Zap className="h-4 w-4 text-primary" /> Profissional
@@ -395,10 +395,10 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                             <DropdownMenuSeparator />
                                                             <DropdownMenuLabel>Alterar Papel</DropdownMenuLabel>
                                                             <DropdownMenuItem onClick={() => handleSetRole(user.id, 'USER')} disabled={user.role === 'USER'} className="gap-2">
-                                                                <Users className="h-4 w-4 text-muted-foreground" /> Usuário comum
+                                                                <Users className="h-4 w-4 text-slate-500" /> Usuário comum
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onClick={() => handleSetRole(user.id, 'BETA')} disabled={user.role === 'BETA'} className="gap-2">
-                                                                <Shield className="h-4 w-4 text-primary" /> Beta tester
+                                                                <Shield className="h-4 w-4 text-blue-500" /> Beta tester
                                                             </DropdownMenuItem>
                                                         </DropdownMenuContent>
                                                     </DropdownMenu>
@@ -435,12 +435,12 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         <CardContent className="p-0">
                             {loadingFinance ? (
                                 <div className="flex items-center justify-center py-16">
-                                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
                                 </div>
                             ) : (
                                 <Table>
                                     <TableHeader>
-                                        <TableRow className="bg-muted/60">
+                                        <TableRow className="bg-slate-50/50">
                                             <TableHead className="pl-6">Assinante</TableHead>
                                             <TableHead>Plano</TableHead>
                                             <TableHead>Ciclo</TableHead>
@@ -453,7 +453,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                         {finance.map((sub) => (
                                             <TableRow key={sub.id}>
                                                 <TableCell className="pl-6">
-                                                    <div className="font-semibold text-foreground">{sub.user.name}</div>
+                                                    <div className="font-semibold text-slate-900">{sub.user.name}</div>
                                                     <div className="text-xs text-muted-foreground">{sub.user.email}</div>
                                                 </TableCell>
                                                 <TableCell>
@@ -467,9 +467,9 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                 <TableCell>
                                                     <Badge className={cn(
                                                         "bg-transparent border font-medium",
-                                                        sub.status === 'active' ? "text-primary border-border" :
+                                                        sub.status === 'active' ? "text-emerald-600 border-emerald-200" :
                                                         sub.status === 'past_due' ? "text-rose-600 border-rose-200" :
-                                                        "text-muted-foreground border-border"
+                                                        "text-slate-500 border-slate-200"
                                                     )}>
                                                         {sub.status === 'active' ? 'Ativa' :
                                                          sub.status === 'past_due' ? 'Inadimplente' :
@@ -483,7 +483,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                     {sub.cancelAtPeriodEnd ? (
                                                         <span className="text-rose-600 font-medium">Em {fmtDate(sub.currentPeriodEnd)}</span>
                                                     ) : (
-                                                        <span className="text-muted-foreground">—</span>
+                                                        <span className="text-slate-400">—</span>
                                                     )}
                                                 </TableCell>
                                             </TableRow>
@@ -500,7 +500,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                             )}
                         </CardContent>
                         {finance.length > 0 && (
-                            <CardFooter className="bg-muted/60 p-3 border-t">
+                            <CardFooter className="bg-slate-50/50 p-3 border-t">
                                 <p className="text-xs text-muted-foreground">
                                     MRR estimado: <strong>R$ {fmt(finance.filter(s => s.status === 'active').length * 29.90)}</strong> — dados sincronizados via Stripe webhook.
                                 </p>
@@ -524,12 +524,12 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                         <CardContent className="p-0">
                             {loadingEvents ? (
                                 <div className="flex items-center justify-center py-16">
-                                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
                                 </div>
                             ) : (
                                 <Table>
                                     <TableHeader>
-                                        <TableRow className="bg-muted/60">
+                                        <TableRow className="bg-slate-50/50">
                                             <TableHead className="pl-6">Usuário</TableHead>
                                             <TableHead>Tipo</TableHead>
                                             <TableHead>De</TableHead>
@@ -540,14 +540,14 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                     </TableHeader>
                                     <TableBody>
                                         {events.map((ev) => (
-                                            <TableRow key={ev.id} className="hover:bg-muted/60 transition-colors">
+                                            <TableRow key={ev.id} className="hover:bg-slate-50/30 transition-colors">
                                                 <TableCell className="pl-6">
-                                                    <div className="font-semibold text-foreground">{ev.user.name}</div>
+                                                    <div className="font-semibold text-slate-900">{ev.user.name}</div>
                                                     <div className="text-xs text-muted-foreground">{ev.user.email}</div>
                                                 </TableCell>
                                                 <TableCell>
                                                     {ev.eventType === 'upgrade' && (
-                                                        <Badge className="bg-muted text-primary border border-border gap-1">
+                                                        <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 gap-1">
                                                             <ArrowUpRight className="h-3 w-3" /> Upgrade
                                                         </Badge>
                                                     )}
@@ -571,7 +571,7 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                                     <span className="text-sm text-muted-foreground">{planLabel[ev.fromPlan] ?? ev.fromPlan}</span>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <span className="text-sm font-medium text-foreground">{planLabel[ev.toPlan] ?? ev.toPlan}</span>
+                                                    <span className="text-sm font-medium text-slate-900">{planLabel[ev.toPlan] ?? ev.toPlan}</span>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="text-xs text-muted-foreground flex items-center gap-1">
@@ -620,23 +620,23 @@ const Admin = ({ tab = 'overview' }: AdminProps) => {
                                     { id: 'l3', level: 'warning', message: 'Tentativa de login falha: user@unknown.com', time: 'Há 1h' },
                                     { id: 'l4', level: 'error', message: 'Erro ao processar webhook de pagamento - User #4', time: 'Há 3h' },
                                 ].map((log) => (
-                                    <div key={log.id} className="flex items-center gap-4 p-4 hover:bg-muted/60 transition-colors">
+                                    <div key={log.id} className="flex items-center gap-4 p-4 hover:bg-slate-50 transition-colors">
                                         <div className={cn(
                                             "h-2 w-2 rounded-full flex-shrink-0",
-                                            log.level === 'info' && "bg-primary",
-                                            log.level === 'success' && "bg-primary",
+                                            log.level === 'info' && "bg-blue-500",
+                                            log.level === 'success' && "bg-emerald-500",
                                             log.level === 'warning' && "bg-amber-500",
                                             log.level === 'error' && "bg-rose-500",
                                         )} />
                                         <div className="flex-1">
-                                            <p className="text-sm font-medium text-foreground">{log.message}</p>
-                                            <p className="text-xs text-muted-foreground font-mono">{log.time}</p>
+                                            <p className="text-sm font-medium text-slate-900">{log.message}</p>
+                                            <p className="text-xs text-slate-500 font-mono">{log.time}</p>
                                         </div>
                                     </div>
                                 ))}
                             </div>
                         </CardContent>
-                        <CardFooter className="bg-muted/60 p-2 border-t flex justify-center">
+                        <CardFooter className="bg-slate-50/50 p-2 border-t flex justify-center">
                             <Button variant="link" size="sm" className="text-xs opacity-70">Ver todos os logs históricos</Button>
                         </CardFooter>
                     </Card>

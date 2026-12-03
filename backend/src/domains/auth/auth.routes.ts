@@ -1,60 +1,15 @@
 ﻿import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { User } from '@prisma/client';
 import { AuthRepository } from './auth.repository.ts';
 import { AuthService } from './auth.service.ts';
 import { changePlan, cancelScheduledPlanChange } from '../../shared/billing/billing.service.ts';
 import { PLAN_LIMITS, isDowngrade } from '../../shared/plans/limits.ts';
 import { prisma } from '../../shared/db/prisma.ts';
 import { setAuthCookie, clearAuthCookie } from '../../shared/http/cookies.ts';
-import { rateLimit, resetRateLimit } from '../../shared/http/middlewares/rate-limit.middleware.ts';
-import { notifyWelcome } from '../../shared/email/notifications.ts';
-import { verifyGoogleCredential } from './google.verifier.ts';
-import { env } from '../../config/env.ts';
-import { storageService } from '../../shared/storage/storage.service.ts';
-
-// Brute-force / abuse protection for the unauthenticated endpoints.
-// Login is limited twice: per IP (one machine hammering many accounts) and per
-// e-mail (many machines hammering one account). The per-e-mail counter is
-// cleared on a successful login.
-const FIFTEEN_MINUTES = 15 * 60;
-const emailKey = (request: any) => {
-    const email = request.body?.email;
-    return typeof email === 'string' ? email.trim().toLowerCase() : null;
-};
-const loginLimits = [
-    rateLimit({ name: 'login:ip', max: 30, windowSeconds: FIFTEEN_MINUTES, key: (r) => r.ip }),
-    rateLimit({ name: 'login:email', max: 10, windowSeconds: FIFTEEN_MINUTES, key: emailKey }),
-];
-const registerLimits = [
-    rateLimit({ name: 'register:ip', max: 10, windowSeconds: 60 * 60, key: (r) => r.ip }),
-];
 
 const planSchema = z.object({
     plan: z.enum(['FREE', 'PROFISSIONAL', 'EMPRESARIAL']),
 });
-
-// Body returned by /login and /google: the user plus its billing snapshot.
-function sessionBody(user: User) {
-    const limits = PLAN_LIMITS[user.plan];
-    return {
-        user: {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            role: user.role,
-            plan: user.plan,
-            billing: {
-                monthlyUsage: user.monthlyUsage,
-                monthlyLimit: Number.isFinite(limits.monthlyDocuments) ? limits.monthlyDocuments : null,
-                currentPeriodStart: user.currentPeriodStart,
-                currentPeriodEnd: user.currentPeriodEnd,
-                scheduledPlan: user.scheduledPlan,
-                scheduledPlanChangeAt: user.scheduledPlanChangeAt,
-            },
-        },
-    };
-}
 
 export async function authRoutes(app: FastifyInstance) {
     const authRepository = new AuthRepository();
@@ -64,7 +19,6 @@ export async function authRoutes(app: FastifyInstance) {
     app.post(
         '/register',
         {
-            preHandler: registerLimits,
             schema: {
                 description: 'Register a new user',
                 tags: ['auth'],
@@ -84,7 +38,6 @@ export async function authRoutes(app: FastifyInstance) {
             const user = await authService.register(data);
             const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
             setAuthCookie(reply, token);
-            await notifyWelcome(user);
             return reply.status(201).send({
                 user: { id: user.id, email: user.email, name: user.name, role: user.role, plan: user.plan },
             });
@@ -95,7 +48,6 @@ export async function authRoutes(app: FastifyInstance) {
     app.post(
         '/login',
         {
-            preHandler: loginLimits,
             schema: {
                 description: 'Login with email and password',
                 tags: ['auth'],
@@ -112,42 +64,26 @@ export async function authRoutes(app: FastifyInstance) {
         async (request, reply) => {
             const data = request.body as any;
             const user = await authService.login(data);
-            await resetRateLimit('login:email', String(data.email).trim().toLowerCase());
             const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
             setAuthCookie(reply, token);
-            return sessionBody(user);
-        }
-    );
-
-    // Public config the login screen needs before the user is authenticated.
-    app.get('/config', async () => ({
-        googleClientId: env.GOOGLE_CLIENT_ID || null,
-    }));
-
-    // Sign in / sign up with Google. The browser gets an ID token from Google
-    // Identity Services and posts it here; we verify it and open a session.
-    app.post(
-        '/google',
-        {
-            preHandler: loginLimits[0], // per-IP limit, shared with password login
-            schema: {
-                description: 'Login or register with a Google ID token',
-                tags: ['auth'],
-                body: {
-                    type: 'object',
-                    required: ['credential'],
-                    properties: { credential: { type: 'string', minLength: 1, maxLength: 4096 } },
+            const limits = PLAN_LIMITS[user.plan];
+            return {
+                user: {
+                    id: user.id,
+                    email: user.email,
+                    name: user.name,
+                    role: user.role,
+                    plan: user.plan,
+                    billing: {
+                        monthlyUsage: user.monthlyUsage,
+                        monthlyLimit: Number.isFinite(limits.monthlyDocuments) ? limits.monthlyDocuments : null,
+                        currentPeriodStart: user.currentPeriodStart,
+                        currentPeriodEnd: user.currentPeriodEnd,
+                        scheduledPlan: user.scheduledPlan,
+                        scheduledPlanChangeAt: user.scheduledPlanChangeAt,
+                    },
                 },
-            },
-        },
-        async (request, reply) => {
-            const { credential } = request.body as { credential: string };
-            const identity = await verifyGoogleCredential(credential);
-            const { user, created } = await authService.loginWithGoogle(identity);
-            const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
-            setAuthCookie(reply, token);
-            if (created) await notifyWelcome(user);
-            return reply.status(created ? 201 : 200).send(sessionBody(user));
+            };
         }
     );
 
@@ -198,7 +134,7 @@ export async function authRoutes(app: FastifyInstance) {
                     phone: profile.phone,
                     address: profile.address,
                     brandColor: profile.brandColor,
-                    logoUrl: profile.logoStorage ? storageService.toUrl(profile.logoStorage) : null,
+                    logoUrl: profile.logoStorage ?? null,
                 } : null,
             };
         }
@@ -214,19 +150,8 @@ export async function authRoutes(app: FastifyInstance) {
             const current = await prisma.user.findUnique({ where: { id: userId } });
             if (!current) return reply.status(404).send({ error: 'NotFound', message: 'User not found' });
 
-            const wasDowngrade = isDowngrade(current.plan, plan);
-
-            // Upgrade é pago: com Stripe configurado (ou em produção) só entra pelo
-            // checkout/webhook. Sem isso, qualquer usuário virava Empresarial de graça.
-            const freeUpgradeAllowed = env.NODE_ENV !== 'production' && !env.STRIPE_SECRET_KEY;
-            if (plan !== current.plan && !wasDowngrade && !freeUpgradeAllowed) {
-                return reply.status(403).send({
-                    error: 'Forbidden',
-                    message: 'Para mudar para um plano maior, use o pagamento.',
-                });
-            }
-
             const updated = await changePlan(current, plan);
+            const wasDowngrade = isDowngrade(current.plan, plan);
             return reply.send({
                 plan: updated.plan,
                 scheduledPlan: updated.scheduledPlan,

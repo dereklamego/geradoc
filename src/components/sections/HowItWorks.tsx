@@ -1,70 +1,143 @@
-import { Reveal, RevealItem } from "@/components/site/Reveal";
+import { motion } from "framer-motion";
+import { ClipboardList, FileEdit, Download } from "lucide-react";
 
-// A barra de progresso do gerador, ampliada até ocupar a página. A largura de
-// cada etapa segue o tempo que ela leva: escolher cliente e tipo é um toque,
-// montar os serviços é onde o trabalho está.
 const steps = [
   {
-    time: "Um toque",
-    grow: 1,
-    clause: "Primeiro, escolha o cliente. Os dados dele entram no documento sem digitar de novo.",
-    bg: "bg-[var(--g-mist)]",
-    ink: "text-[var(--g-navy)]",
+    icon: ClipboardList,
+    step: "01",
+    title: "Escolha o tipo de contrato",
+    description:
+      "Selecione entre diversos modelos: prestação de serviços, freelancer, parceria, confidencialidade e muito mais.",
+    color: "primary",
   },
   {
-    time: "Um toque",
-    grow: 1,
-    clause: "Depois, o tipo: orçamento, ordem de serviço ou recibo.",
-    bg: "bg-[var(--g-mist)]",
-    ink: "text-[var(--g-navy)]",
+    icon: FileEdit,
+    step: "02",
+    title: "Preencha os dados",
+    description:
+      "Complete as informações do contrato: partes envolvidas, valores, prazos e condições específicas do seu negócio.",
+    color: "secondary",
   },
   {
-    time: "Um ou dois minutos",
-    grow: 3.6,
-    clause: "Em seguida, os serviços: puxe do seu catálogo, ajuste quantidade e preço. O total soma sozinho.",
-    bg: "bg-[#dfe5dc]",
-    ink: "text-[var(--g-navy)]",
-  },
-  {
-    time: "Na hora",
-    grow: 1.5,
-    clause: "Por fim, o PDF: numerado, com os dados da sua empresa, guardado no histórico.",
-    bg: "bg-[var(--g-accent)]",
-    ink: "text-white",
+    icon: Download,
+    step: "03",
+    title: "Baixe seu PDF",
+    description:
+      "Pronto! Receba seu contrato profissional em PDF, pronto para ser assinado e utilizado imediatamente.",
+    color: "accent",
   },
 ];
 
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.2,
+    },
+  },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 30 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+    },
+  },
+};
+
+const getGradientClass = (color: string) => {
+  switch (color) {
+    case "primary":
+      return "gradient-primary";
+    case "secondary":
+      return "gradient-secondary";
+    case "accent":
+      return "gradient-accent";
+    default:
+      return "gradient-primary";
+  }
+};
+
 export function HowItWorks() {
   return (
-    <section id="como-funciona" className="bg-[var(--g-paper)] py-[clamp(80px,8.5vw,128px)] scroll-mt-4">
-      <Reveal className="g-wrap">
-        <RevealItem>
-          <h2 className="g-head max-w-[14ch] mb-16">Do cliente ao PDF</h2>
-        </RevealItem>
-
-        <RevealItem>
-          <ol data-ui className="flex flex-col md:flex-row gap-[6px] md:h-[22vh] md:min-h-[180px]">
-            {steps.map((s) => (
-              <li
-                key={s.clause}
-                style={{ flexGrow: s.grow, flexBasis: 0, ["--h" as string]: s.grow }}
-                className={`${s.bg} ${s.ink} min-h-[max(96px,calc(var(--h)*80px))] md:min-h-0 max-md:!basis-auto md:min-w-[12%] p-5 flex flex-col justify-between`}
-              >
-                <span className="font-extrabold text-[clamp(22px,2vw,30px)] leading-tight tracking-tight">{s.time}</span>
-                <span className="md:sr-only mt-2 font-medium">{s.clause}</span>
-              </li>
-            ))}
-          </ol>
-        </RevealItem>
-
-        <div aria-hidden className="hidden md:flex gap-[6px] mt-5">
-          {steps.map((s) => (
-            <p key={s.clause} style={{ flexGrow: s.grow, flexBasis: 0 }} className="min-w-[12%] pr-4 leading-snug max-w-none">
-              <span className="block max-w-[22ch]">{s.clause}</span>
-            </p>
-          ))}
+    <section id="como-funciona" className="py-20 md:py-28 bg-card">
+      <div className="container mx-auto px-4">
+        {/* Header */}
+        <div className="text-center max-w-2xl mx-auto mb-16">
+          <motion.span
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            className="inline-block text-sm font-semibold text-primary uppercase tracking-wider bg-primary/10 px-4 py-1.5 rounded-full mb-4"
+          >
+            Simples e Rápido
+          </motion.span>
+          <motion.h2
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.1 }}
+            className="text-3xl md:text-4xl font-display text-foreground mt-4 mb-6"
+          >
+            Como funciona
+          </motion.h2>
+          <motion.p
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.2 }}
+            className="text-lg text-muted-foreground font-body"
+          >
+            Em apenas 3 passos simples, você tem um contrato profissional pronto para usar.
+          </motion.p>
         </div>
-      </Reveal>
+
+        {/* Steps */}
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="grid md:grid-cols-3 gap-8 md:gap-10"
+        >
+          {steps.map((step, index) => (
+            <motion.div
+              key={index}
+              variants={itemVariants}
+              className="relative"
+            >
+              {/* Connector Line */}
+              {index < steps.length - 1 && (
+                <div className="hidden md:block absolute top-16 left-[60%] w-[80%] h-0.5 bg-border" />
+              )}
+
+              <div className="bg-background rounded-2xl p-8 shadow-card hover:shadow-card-hover transition-all duration-300 border border-border/50 relative z-10 group">
+                {/* Step Number */}
+                <span className="absolute -top-3 -right-2 text-6xl font-display font-bold text-muted/20 group-hover:text-primary/10 transition-colors">
+                  {step.step}
+                </span>
+
+                {/* Icon */}
+                <div className={`w-14 h-14 rounded-2xl ${getGradientClass(step.color)} flex items-center justify-center mb-6 shadow-md group-hover:scale-110 transition-transform`}>
+                  <step.icon className="w-7 h-7 text-white" />
+                </div>
+
+                {/* Content */}
+                <h3 className="text-xl font-display text-foreground mb-3">
+                  {step.title}
+                </h3>
+                <p className="text-muted-foreground leading-relaxed font-body">
+                  {step.description}
+                </p>
+              </div>
+            </motion.div>
+          ))}
+        </motion.div>
+      </div>
     </section>
   );
 }

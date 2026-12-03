@@ -156,7 +156,7 @@ const Services = () => {
             <div className="rounded-md border bg-white overflow-hidden shadow-sm">
                 <Table>
                     <TableHeader>
-                        <TableRow className="bg-muted/60">
+                        <TableRow className="bg-slate-50">
                             <TableHead>Nome</TableHead>
                             <TableHead>Valor Padrão</TableHead>
                             <TableHead>Garantia</TableHead>

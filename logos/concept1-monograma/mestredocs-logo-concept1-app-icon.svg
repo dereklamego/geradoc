@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="md-c1-app-t md-c1-app-d">
-  <title id="md-c1-app-t">Ícone de app MestreDocs — conceito 1 (Monograma)</title>
-  <desc id="md-c1-app-d">Ícone: folha de documento azul-marinho com a letra M vazada e a dobra do canto em verde, sobre fundo claro arredondado</desc>
-<rect fill="#f7f8f6" width="128" height="128" rx="28"/><g transform="translate(24 24) scale(0.8)">
-  <path fill="#15202b" fill-rule="evenodd" d="M16 0H68V18Q68 32 82 32H100V84Q100 100 84 100H16Q0 100 0 84V16Q0 0 16 0ZM20 82V40H33.2L50 55.24L66.8 40H80V82H68V57.64L55.4 72.64H44.6L32 57.64V82Z"/>
-  <path fill="#1e7f45" d="M74 0L100 26H80Q74 26 74 20Z"/></g>
-</svg>

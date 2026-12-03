@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="md-c3-app-t md-c3-app-d">
-  <title id="md-c3-app-t">Ícone de app MestreDocs — conceito 3 (Escudo)</title>
-  <desc id="md-c3-app-d">Ícone: escudo azul-marinho com um documento vazado e um sinal de conferido verde, sobre fundo claro arredondado</desc>
-<rect fill="#f7f8f6" width="128" height="128" rx="28"/><g transform="translate(24 24) scale(0.8)">
-  <path fill="#15202b" fill-rule="evenodd" d="M50 2L90 16V46C90 72 73 89 50 98C27 89 10 72 10 46V16ZM33 26H58L70 38V72Q70 76 66 76H34Q30 76 30 72V29Q30 26 33 26Z"/>
-  <path fill="none" stroke="#1e7f45" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M39 56L47 64L61 47"/></g>
-</svg>
