@@ -8,33 +8,40 @@ Atualizado em 2026-12-02.
 
 **Pronto:**
 
-- Conta AWS pessoal `416113247428` ("Hello World"), usuário IAM `dereklamego` e perfil `mestredocs` na CLI. A conta já está no **Paid plan**, com limite de gasto de US$ 20 por mês.
+- Conta AWS pessoal `416113247428` ("Hello World", alias `dereklamego`), usuário IAM `dereklamego` e perfil `mestredocs` na CLI. A conta já está no **Paid plan**, com limite de gasto de US$ 20 por mês.
 - **Região do deploy: `us-east-2` (Ohio).** É a região do projeto na AWS. As outras regiões são bloqueadas pela SCP da organização (veja o histórico, em 2026-12-02).
 - Alerta de custo `mestredocs-mensal` (US$ 5 por mês).
 - Domínio `mestredocs.com.br` registrado e com DNS delegado ao Route 53.
 - Certificado `mestredocs.com.br` + `*.mestredocs.com.br` emitido no ACM em **us-east-2**, usado pela API.
 - Neon: projeto `mestredocs` (`hidden-glitter-93797556`) em us-east-1, com as branches `production` e `development`. As migrations foram aplicadas nas duas e testadas. Ohio e Virginia ficam a ~12 ms de distância, o que não pesa.
 - **API de dev no ar:** `https://api-dev.mestredocs.com.br` (stack `mestredocs-backend-dev`, us-east-2).
+- **Site de dev no ar:** `https://dev.mestredocs.com.br`, servido pelo app `mestredoc` do Amplify novo (`https://mestredoc.amplify.app`), com `VITE_API_URL` apontando para a API de dev. Cadastro e login testados.
 - Role OIDC `mestredocs-github-deploy`, criada pela stack `mestredocs-github-oidc` em us-east-2.
 - GitHub: branch `develop` criada e Environments `development` e `production` criados, cada um aceitando só a sua branch.
 - Nos dois Environments:
   - secrets `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` e `SERVERLESS_ACCESS_KEY`;
   - variáveis `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`, `FRONTEND_URL`, `API_DOMAIN`, `COOKIE_DOMAIN` e `EMAIL_FROM`.
-- Só no `development`: as chaves de teste do Stripe (`STRIPE_SECRET_KEY` e `STRIPE_PUBLIC_KEY`).
+- Só no `development`: as chaves de teste do Stripe (`STRIPE_SECRET_KEY` e `STRIPE_PUBLIC_KEY`) e o `STRIPE_WEBHOOK_SECRET` do destino `mestredocs-dev` (sandbox "GeraDoc - DEV").
 
 **Próximos passos, em ordem:**
 
-1. Fazer merge do PR `fix/smoke-test-retry` → `develop`. Isso deixa o deploy verde; a API de dev já está no ar.
-2. Depois do merge na `develop`: configurar o Amplify (passo 9) **em us-east-2**, só com `dev.` → `develop`. A `main` entra junto com prod.
-3. Criar o webhook de teste no Stripe apontando para `https://api-dev.mestredocs.com.br/api/payments/webhook` (passo 5.2) e gravar `STRIPE_WEBHOOK_SECRET` em dev.
-4. Configurar o Resend (passo 6) e gravar `RESEND_API_KEY`.
-5. Configurar o Google (passo 7), se quiser login com Google.
-6. Renomear a conta do Stripe de "GeraDoc" para MestreDocs (passo 5.1).
-7. Para prod: as chaves live do Stripe, o webhook live e os 6 `STRIPE_PRICE_*` (passo 5.3).
-8. Segurança: ativar MFA no root e no usuário `dereklamego`.
-9. Limpeza:
+1. Fazer o merge do PR #6 (webhook da Stripe) e repetir uma compra em dev com o cartão `4242`. Conferir nos logs que sai um único e-mail de compra e que o lock funciona no Neon (pooler).
+   - No Stripe, em Billing → recuperação de receita: depois de todas as novas tentativas, a assinatura tem que ficar **cancelada** ou **não paga**. Se ficar "vencida" (`past_due`), o inadimplente mantém o plano pago.
+   - Ainda não feito: chave de idempotência no envio pelo Resend (id do evento) e o mesmo lock em `syncBilling`, `changePlan` e no cancelamento.
+2. Opcional (proposto, ainda não feito):
+   - recarregar `/app/clientes/:id` dá 404, porque o host não usa o `404.html` (navegar pelo app funciona). Correção possível: trocar a rota por `/app/clientes?id=...`;
+   - fazer o build do frontend **falhar** quando `VITE_API_URL` não estiver definida em produção, em vez de cair em `localhost`.
+3. Configurar o Resend (passo 6) e gravar `RESEND_API_KEY`. Quando o Resend mostrar os registros DNS, eles podem ser colados no chat: são públicos, e eu crio no Route 53.
+4. Configurar o Google (passo 7), se quiser login com Google.
+5. Renomear a conta do Stripe de "GeraDoc" para MestreDocs (passo 5.1).
+6. Para prod:
+   - as chaves live do Stripe, o webhook live e os 6 `STRIPE_PRICE_*` (passo 5.3);
+   - no Amplify, um segundo ambiente para a `main`, com `app.mestredocs.com.br` e `VITE_API_URL` = `https://api.mestredocs.com.br/api`.
+7. Segurança: ativar MFA no root e no usuário `dereklamego`.
+8. Limpeza:
     - apagar no Neon o projeto antigo `fragrant-snow-73713660`;
-    - opcionalmente, apagar o certificado antigo em us-east-1 (`527cd2fd-...`), que não é mais usado.
+    - opcionalmente, apagar o certificado antigo em us-east-1 (`527cd2fd-...`), que não é mais usado;
+    - apagar a branch `revert-2-feature/redesign-site` no GitHub, se o revert não foi de propósito.
 
 Para gravar um secret sem que o valor apareça no chat, use o `gh` logado na conta pessoal. O comando pede o valor no terminal:
 
@@ -50,6 +57,34 @@ Registro do que foi feito, do mais recente para o mais antigo.
 
 **2026-12-03**
 
+- **Webhook da Stripe consistente (PR #6, aberto):**
+  - Testes de integração com Postgres real mostraram eventos simultâneos processados em dobro, e-mails duplicados, uma leitura antiga sobrescrevendo um upgrade e status (`incomplete`, `incomplete_expired`, `paused`) mantendo o plano pago.
+  - Correção:
+    - reserva atômica do evento em `StripeEvent` (colunas `claimedAt` e `processedAt`, migration `20261203150000_stripe_event_claim`), com 409 para entregas simultâneas;
+    - lock por usuário (`pg_advisory_xact_lock`) ao sincronizar a assinatura;
+    - e-mail de troca de plano só dentro da mesma assinatura.
+  - A CI ganhou um Postgres para esses testes (`TEST_DATABASE_URL`).
+- **Webhook de teste do Stripe:**
+  - Destino `mestredocs-dev` criado no sandbox "GeraDoc - DEV" para `https://api-dev.mestredocs.com.br/api/payments/webhook`, com payload "Instantâneo", API `2026-03-25.dahlia` e os 6 eventos do passo 5.4.
+  - `STRIPE_WEBHOOK_SECRET` gravado no Environment `development`, seguido de deploy manual (run `47123756442`).
+  - Teste com o cartão `4242`: o plano mudou para Profissional e a assinatura foi gravada.
+  - Os logs mostram "Usuário não encontrado" para `customer.subscription.created` e para a primeira fatura. É uma corrida esperada: esses eventos chegam antes do `checkout.session.completed`, que é quem liga o cliente do Stripe ao usuário. Nada se perde, porque o checkout sincroniza a assinatura e o e-mail da primeira fatura é pulado de propósito.
+  - Os e-mails não saíram porque falta o `RESEND_API_KEY` (próximo passo).
+- **Site de dev funcionando:**
+  - `VITE_API_URL` gravada em Environment variables. O bundle publicado chama `https://api-dev.mestredocs.com.br/api`, e o CORS da API aceita a origem `https://dev.mestredocs.com.br` com cookie.
+  - O Amplify novo (`amplifygen3`) **não tem "Rewrites and redirects"**, nem em Settings, nem em Domains. A solução foi no build (PR #5): o `vite-spa-routes.ts` copia o `index.html` para cada rota do `src/App.tsx` e faz o build falhar se uma rota nova não estiver na lista.
+  - Cadastro e login testados: pela API (cookie `mestredocs_dev_token`, `/auth/me` 200, senha errada 401) e no navegador. Ficou um usuário de teste no banco de dev, `teste-claude-1796305844@exemplo.com`.
+  - Depois do merge, `/login`, `/app`, `/app/clientes` e `/admin/logs` respondem 200. `/app/clientes/:id` ainda dá 404 ao recarregar, porque o host não serve o `404.html`.
+- **Amplify (site de dev):**
+  - App `mestredoc` criado no console, na conta Hello World. É o **Amplify novo** ("Deployments", "Add data and auth"). A AWS CLI 2.34 (`aws amplify`) não enxerga esse app, então ele só se configura pelo console.
+  - O primeiro ambiente se chama "production" (padrão do Amplify novo), mas roda a branch `develop`: para nós, é o **dev**.
+  - O deploy `qjh3h07ucm` foi feito com sucesso a partir do merge do PR #4.
+  - Domínio `dev.mestredocs.com.br` adicionado no Amplify (Target: o ambiente "production"). O Amplify criou sozinho no Route 53 o CNAME `dev` → `mestredoc.amplify.app`, a validação do ACM e o TXT `_amplify-challenge`. HTTPS ok.
+  - Problemas encontrados:
+    - o build não recebeu `VITE_API_URL` e o bundle chama `localhost:3000`;
+    - sem rewrite de SPA, as rotas internas dão 404.
+- Alias da conta AWS trocado de `mestredocs` para `dereklamego`. O login do usuário IAM fica em https://dereklamego.signin.aws.amazon.com/console.
+- PR #4 mergeado. O deploy de dev ficou verde, com o smoke test passando.
 - PR #2 (`feature/redesign-site` → `develop`) mergeado. O primeiro deploy de dev (run `47018744643`) passou pelo login OIDC, pela checagem da conta e pelas migrations no Neon, mas falhou no Serverless em dois pontos:
   1. A role não podia gravar o parâmetro `/serverless-framework/deployment/s3-bucket` no SSM. Corrigido no `infra/github-oidc-role.yml` com `ssm:PutParameter`, `DeleteParameter` e `AddTagsToResource`, só nesse prefixo. A stack já foi atualizada na AWS.
   2. O `serverless-domain-manager` procurava uma API REST (`ApiGatewayRestApi`), mas o backend usa HTTP API. Corrigido com `apiType: http` (e TLS 1.2) em `custom.customDomain` no `backend/serverless.yml`.
@@ -321,6 +356,8 @@ O deploy recusa qualquer conta AWS diferente de `AWS_ACCOUNT_ID`. Se `API_DOMAIN
 
 Um único app no Amplify, com uma branch por ambiente.
 
+**Na prática (2026-12-03):** o console criou o app no **Amplify novo**. O app se chama `mestredoc` e o seu primeiro ambiente, "production", roda a `develop`. Os nomes dos menus mudaram: "Environment variables", "Domains", "Settings" e "Deployments" → "Create deployment". A CLI não configura esse tipo de app, então tudo é pelo console. Os checkboxes abaixo continuam valendo como lista do que configurar.
+
 **Ordem:** crie o app só depois que a `develop` tiver o `amplify.yml` e a marca nova, ou seja, depois do merge do PR `feature/redesign-site`. Conecte **só a `develop`** primeiro. A `main` entra quando dev estiver validado. Conectar a `main` antes publica o site antigo em `app.mestredocs.com.br`.
 
 - [ ] Antes de começar, confira que o navegador está logado no GitHub com a conta **pessoal** (`dereklamego`). O Amplify instala o GitHub App na conta logada.
@@ -330,10 +367,7 @@ Um único app no Amplify, com uma branch por ambiente.
   - `main`: `https://api.mestredocs.com.br/api`
   - `develop`: `https://api-dev.mestredocs.com.br/api`
   - Não defina `VITE_USE_MSW`.
-- [ ] Em "Rewrites and redirects", adicionar a regra de SPA, que vale para as duas branches (sem ela, recarregar uma página interna dá 404):
-  - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>`
-  - Target: `/index.html`
-  - Type: `200 (Rewrite)`
+- [x] Rotas de SPA: o Amplify novo não tem "Rewrites and redirects". O build gera um `index.html` por rota (`vite-spa-routes.ts`), sem nada a configurar no console.
 - [ ] Em "Custom domains", adicionar `mestredocs.com.br` e mapear os subdomínios: `dev` → branch `develop` agora e, quando a `main` entrar, `app` → branch `main`. Com a zona no Route 53, o Amplify cria os registros e os certificados sozinho.
 - [ ] Opcional: em "Access control", proteger a branch `develop` com usuário e senha, para o ambiente de dev não ficar aberto ao público.
 
