@@ -5,6 +5,9 @@ export interface EmailMessage {
     subject: string;
     html: string;
     text: string;
+    // Resend sends a message once per key within 24 h: a retried webhook that
+    // already sent this e-mail gets the first response back instead of a copy.
+    idempotencyKey?: string;
 }
 
 // Sends a transactional e-mail through Resend's HTTP API (no SDK needed).
@@ -26,6 +29,7 @@ export async function sendEmail(message: EmailMessage): Promise<boolean> {
             headers: {
                 Authorization: `Bearer ${env.RESEND_API_KEY}`,
                 'Content-Type': 'application/json',
+                ...(message.idempotencyKey ? { 'Idempotency-Key': message.idempotencyKey } : {}),
             },
             body: JSON.stringify({
                 from: env.EMAIL_FROM,

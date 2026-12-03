@@ -296,6 +296,43 @@ describe.skipIf(!dbUrl)('Stripe webhook (PostgreSQL)', () => {
         });
     });
 
+    describe('chave de idempotência dos e-mails (Resend)', () => {
+        // If the Lambda dies after sending an e-mail but before marking the
+        // event processed, Stripe's retry sends it again: the same key makes
+        // Resend drop the copy.
+        it('compra: a chave é a sessão de checkout, igual na nova tentativa', async () => {
+            const user = await createUser();
+            fake.setSub('sub_a', { userId: user.id, customer: 'cus_a', price: PRICE_PRO });
+            const evt = checkoutCompleted(user.id, 'sub_a', 'cus_a');
+            await deliver(evt);
+            await prisma.stripeEvent.update({
+                where: { id: evt.id },
+                data: { processedAt: null, claimedAt: new Date(Date.now() - 10 * 60 * 1000) },
+            });
+
+            await deliver(evt);
+
+            const keys = vi.mocked(notifyPurchaseConfirmed).mock.calls.map((c) => c[2]);
+            expect(keys).toEqual([{ idempotencyKey: 'cs_sub_a' }, { idempotencyKey: 'cs_sub_a' }]);
+        });
+
+        it('pagamento: a chave é a fatura; mudança de plano: a chave é o evento', async () => {
+            const user = await createUser();
+            fake.setSub('sub_a', { userId: user.id, customer: 'cus_a', price: PRICE_PRO });
+            await deliver(checkoutCompleted(user.id, 'sub_a', 'cus_a'));
+            fake.setSub('sub_a', { userId: user.id, customer: 'cus_a', price: PRICE_BUSINESS });
+
+            const updated = subscriptionEvent('customer.subscription.updated', 'sub_a');
+            await deliver(updated);
+            const invoice = invoicePaid('sub_a', 'cus_a');
+            await deliver(invoice);
+
+            expect(vi.mocked(notifyPlanChanged).mock.calls[0][2]).toEqual({ idempotencyKey: (updated as any).id });
+            expect(vi.mocked(notifyPaymentReceived).mock.calls[0][2])
+                .toEqual({ idempotencyKey: (invoice as any).data.object.id });
+        });
+    });
+
     describe('compra: eventos simultâneos e fora de ordem', () => {
         it('checkout e subscription.updated ao mesmo tempo: um e-mail de compra e nenhum de mudança de plano', async () => {
             const user = await createUser();
