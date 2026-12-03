@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsup src/handler.ts --format cjs --no-splitting --out-dir dist",
+    "build": "tsup",
     "start": "node dist/handler.js",
     "test": "vitest run",
     "test:watch": "vitest",
