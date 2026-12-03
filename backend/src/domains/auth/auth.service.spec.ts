@@ -14,6 +14,7 @@ const mockUser = {
     email: 'test@geradoc.com',
     name: 'Test User',
     passwordHash: 'hashed_secret',
+    googleId: null,
     role: 'USER' as const,
     plan: 'FREE' as const,
     createdAt: new Date(),
@@ -21,6 +22,12 @@ const mockUser = {
     stripeCustomerId: null,
     stripeSubscriptionId: null,
     subscription: null,
+    currentPeriodStart: new Date(),
+    currentPeriodEnd: new Date(),
+    monthlyUsage: 0,
+    scheduledPlan: null,
+    scheduledPlanChangeAt: null,
+    nextDocumentNumber: 1,
 };
 
 describe('AuthService', () => {

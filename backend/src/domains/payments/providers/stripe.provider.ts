@@ -8,9 +8,19 @@ export class StripeProvider {
         if (env.STRIPE_SECRET_KEY) {
             this.stripe = new Stripe(env.STRIPE_SECRET_KEY, {
                 apiVersion: '2023-10-16' as any,
-                appInfo: { name: 'GeraDoc SaaS' },
+                appInfo: { name: 'MestreDocs SaaS' },
             });
         }
+    }
+
+    public isConfigured(): boolean {
+        return this.stripe !== null;
+    }
+
+    // Cheapest authenticated call — used by the health check to confirm the
+    // API key works and Stripe is reachable.
+    async ping(): Promise<void> {
+        await this.getClient().balance.retrieve();
     }
 
     public getClient(): Stripe {

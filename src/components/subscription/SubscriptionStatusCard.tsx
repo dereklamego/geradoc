@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { AlertTriangle, Calendar, CreditCard, Sparkles, Zap, X, RefreshCw } from 'lucide-react';
 import { useUser, useAuthActions } from '@/store/useAppStore';
-import { PLANS, toPlanId, PlanId } from '@/lib/plans';
+import { PLANS, toPlanId, PlanId, monthlyLimitOf, isFreePlan } from '@/lib/plans';
 import { formatLongDate, daysUntil } from '@/lib/dates';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -29,7 +29,7 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
     const [loadingPM, setLoadingPM] = useState(false);
 
     useEffect(() => {
-        if (!user || user.plan === 'free') return;
+        if (!user || isFreePlan(user)) return;
         let cancelled = false;
         setLoadingPM(true);
         api.payments.getMethod()
@@ -46,9 +46,7 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
     const billing = user.billing;
 
     const usage = billing?.monthlyUsage ?? 0;
-    const limit = billing?.monthlyLimit !== undefined
-        ? billing.monthlyLimit
-        : planInfo.monthlyDocuments;
+    const limit = monthlyLimitOf(user);
     const isUnlimited = limit === null;
     const usagePct = !isUnlimited && limit > 0 ? Math.min(100, Math.round((usage / limit) * 100)) : 0;
     const isNearLimit = !isUnlimited && usagePct >= 80 && usagePct < 100;
@@ -136,11 +134,11 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
                         <div className={cn(
                             "h-11 w-11 rounded-xl flex items-center justify-center",
                             currentPlanId === 'EMPRESARIAL' ? 'bg-purple-100' :
-                            currentPlanId === 'PROFISSIONAL' ? 'bg-primary/10' : 'bg-slate-100'
+                            currentPlanId === 'PROFISSIONAL' ? 'bg-primary/10' : 'bg-muted'
                         )}>
                             {currentPlanId === 'EMPRESARIAL' ? <Sparkles className="h-5 w-5 text-purple-600" /> :
                              currentPlanId === 'PROFISSIONAL' ? <Zap className="h-5 w-5 text-primary" /> :
-                             <CreditCard className="h-5 w-5 text-slate-500" />}
+                             <CreditCard className="h-5 w-5 text-muted-foreground" />}
                         </div>
                         <div>
                             <div className="flex items-center gap-2">
@@ -154,7 +152,7 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
                                         Mudança agendada
                                     </Badge>
                                 ) : (
-                                    <Badge variant="outline" className="text-green-700 border-green-300 bg-green-50 font-medium">
+                                    <Badge variant="outline" className="text-primary border-primary bg-muted font-medium">
                                         Ativo
                                     </Badge>
                                 )}
@@ -267,19 +265,19 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
 
                 {/* Cycle dates */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                    <div className="rounded-md bg-slate-50 border p-3">
+                    <div className="rounded-md bg-muted/60 border p-3">
                         <p className="text-xs text-muted-foreground flex items-center gap-1.5 mb-1">
                             <Calendar className="h-3 w-3" /> Início do ciclo
                         </p>
                         <p className="font-medium">{formatLongDate(billing?.currentPeriodStart)}</p>
                     </div>
-                    <div className="rounded-md bg-slate-50 border p-3">
+                    <div className="rounded-md bg-muted/60 border p-3">
                         <p className="text-xs text-muted-foreground flex items-center gap-1.5 mb-1">
                             <Calendar className="h-3 w-3" /> Término do ciclo
                         </p>
                         <p className="font-medium">{formatLongDate(billing?.currentPeriodEnd)}</p>
                     </div>
-                    <div className="rounded-md bg-slate-50 border p-3">
+                    <div className="rounded-md bg-muted/60 border p-3">
                         <p className="text-xs text-muted-foreground flex items-center gap-1.5 mb-1">
                             <RefreshCw className="h-3 w-3" /> {hasScheduled ? 'Aplicação da mudança' : 'Próxima renovação'}
                         </p>
@@ -288,8 +286,8 @@ export function SubscriptionStatusCard({ onUpgradeClick, onChangePlanClick, show
                 </div>
 
                 {/* Payment method */}
-                <div className="rounded-md bg-slate-50 border p-3 flex items-start gap-3">
-                    <CreditCard className="h-4 w-4 mt-0.5 text-slate-500" />
+                <div className="rounded-md bg-muted/60 border p-3 flex items-start gap-3">
+                    <CreditCard className="h-4 w-4 mt-0.5 text-muted-foreground" />
                     <div className="flex-1 text-sm">
                         <p className="text-xs text-muted-foreground mb-0.5">Método de pagamento</p>
                         {currentPlanId === 'FREE' ? (

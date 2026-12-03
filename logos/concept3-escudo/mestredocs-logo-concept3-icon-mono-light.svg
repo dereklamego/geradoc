@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" role="img" aria-labelledby="md-c3-icon-mono-light-t md-c3-icon-mono-light-d">
+  <title id="md-c3-icon-mono-light-t">Logo MestreDocs — conceito 3 (Escudo), só ícone</title>
+  <desc id="md-c3-icon-mono-light-d">Ícone: escudo azul-marinho com um documento vazado e um sinal de conferido verde</desc>
+<g transform="translate(6 6) scale(1)">
+  <path fill="#ffffff" fill-rule="evenodd" d="M50 2L90 16V46C90 72 73 89 50 98C27 89 10 72 10 46V16ZM33 26H58L70 38V72Q70 76 66 76H34Q30 76 30 72V29Q30 26 33 26Z"/>
+  <path fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" d="M39 56L47 64L61 47"/></g>
+</svg>

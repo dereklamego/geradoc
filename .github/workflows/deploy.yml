@@ -1,0 +1,121 @@
+# Deploys the backend (Lambda + API Gateway):
+#   push to develop → GitHub environment "development", stage dev
+#   push to main    → GitHub environment "production",  stage prod
+# The frontend is built and published by Amplify Hosting itself (see amplify.yml),
+# one Amplify branch per environment.
+#
+# One-time setup (see DEPLOY.md):
+#   - AWS: create the GitHub OIDC role with infra/github-oidc-role.yml
+#   - GitHub: Settings → Environments → "development" and "production", each
+#     with the secrets and variables listed below.
+name: Deploy
+
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false # never interrupt a deploy halfway
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  backend:
+    name: Deploy backend (${{ github.ref_name == 'main' && 'prod' || 'dev' }})
+    needs: checks
+    # Manual runs from any other branch are ignored.
+    if: github.ref_name == 'main' || github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    permissions:
+      contents: read
+      id-token: write # OIDC: lets the job assume the AWS role without stored keys
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      AWS_REGION: us-east-2
+      STAGE: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Build Lambda bundle
+        run: npm run build
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+
+      # Safety net: refuse to deploy into any account other than the project's.
+      - name: Check AWS account
+        run: |
+          ACTUAL=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$ACTUAL" != "${{ vars.AWS_ACCOUNT_ID }}" ]; then
+            echo "::error::Wrong AWS account ($ACTUAL). Expected ${{ vars.AWS_ACCOUNT_ID }}."
+            exit 1
+          fi
+
+      # serverless.yml deploys with the "mestredocs" profile; point that
+      # profile at the temporary OIDC credentials of this job.
+      - name: Expose credentials as the mestredocs profile
+        run: |
+          aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID" --profile mestredocs
+          aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY" --profile mestredocs
+          aws configure set aws_session_token "$AWS_SESSION_TOKEN" --profile mestredocs
+          aws configure set region us-east-2 --profile mestredocs
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+      - name: Deploy with Serverless Framework
+        run: npx serverless deploy --stage "$STAGE"
+        env:
+          SERVERLESS_ACCESS_KEY: ${{ secrets.SERVERLESS_ACCESS_KEY }}
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          FRONTEND_URL: ${{ vars.FRONTEND_URL }}
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+          API_DOMAIN_ENABLED: ${{ vars.API_DOMAIN != '' }}
+          COOKIE_DOMAIN: ${{ vars.COOKIE_DOMAIN }}
+          COOKIE_SAMESITE: none
+          STRIPE_PUBLIC_KEY: ${{ vars.STRIPE_PUBLIC_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRICE_PRO_MONTHLY: ${{ vars.STRIPE_PRICE_PRO_MONTHLY }}
+          STRIPE_PRICE_PRO_QUARTERLY: ${{ vars.STRIPE_PRICE_PRO_QUARTERLY }}
+          STRIPE_PRICE_PRO_YEARLY: ${{ vars.STRIPE_PRICE_PRO_YEARLY }}
+          STRIPE_PRICE_BUSINESS_MONTHLY: ${{ vars.STRIPE_PRICE_BUSINESS_MONTHLY }}
+          STRIPE_PRICE_BUSINESS_QUARTERLY: ${{ vars.STRIPE_PRICE_BUSINESS_QUARTERLY }}
+          STRIPE_PRICE_BUSINESS_YEARLY: ${{ vars.STRIPE_PRICE_BUSINESS_YEARLY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+
+      - name: Smoke test
+        if: vars.API_DOMAIN != ''
+        run: |
+          sleep 10
+          curl --fail --silent --show-error "https://${{ vars.API_DOMAIN }}/health"

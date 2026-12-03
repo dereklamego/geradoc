@@ -1,8 +1,8 @@
 import { FastifyReply } from 'fastify';
 import { env } from '../../config/env.ts';
 
-// Name of the httpOnly cookie that carries the auth JWT.
-export const AUTH_COOKIE = 'geradoc_token';
+// Name of the httpOnly cookie that carries the auth JWT (per environment).
+export const AUTH_COOKIE = env.AUTH_COOKIE_NAME;
 
 const isProd = env.NODE_ENV === 'production';
 
@@ -18,7 +18,7 @@ const secure = isProd || sameSite === 'none';
 const baseOptions = {
     path: '/',
     sameSite,
-    domain: env.COOKIE_DOMAIN, // e.g. '.geradoc.com.br' to share across subdomains
+    domain: env.COOKIE_DOMAIN, // e.g. '.mestredocs.com.br' to share across subdomains
 } as const;
 
 // Sets the auth token as an httpOnly cookie. Not readable by JS (XSS-safe).
