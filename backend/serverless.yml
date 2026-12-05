@@ -58,6 +58,8 @@ provider:
     RESEND_API_KEY: ${env:RESEND_API_KEY, ''}
     EMAIL_FROM: ${env:EMAIL_FROM, ''}
     GOOGLE_CLIENT_ID: ${env:GOOGLE_CLIENT_ID, ''}
+    TURNSTILE_SITE_KEY: ${env:TURNSTILE_SITE_KEY, ''}
+    TURNSTILE_SECRET_KEY: ${env:TURNSTILE_SECRET_KEY, ''}
 
 # Ship only the bundled handler, the production node_modules and the Prisma
 # schema. Dev dependencies are left out automatically by the framework.

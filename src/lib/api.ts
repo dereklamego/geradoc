@@ -127,6 +127,12 @@ async function apiFetch<T>(
     return res.json() as Promise<T>;
 }
 
+interface AuthConfig {
+    googleClientId: string | null;
+    turnstileSiteKey: string | null;
+}
+let authConfig: Promise<AuthConfig> | null = null;
+
 // --- API namespaces ---
 export const api = {
     auth: {
@@ -137,10 +143,11 @@ export const api = {
                 body: JSON.stringify({ email, password }),
             }),
 
-        register: (name: string, email: string, password: string) =>
+        // captchaToken: Cloudflare Turnstile token, when the backend asks for one.
+        register: (name: string, email: string, password: string, captchaToken?: string) =>
             apiFetch<{ user: BackendUser }>('/auth/register', {
                 method: 'POST',
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify({ name, email, password, captchaToken }),
             }),
 
         // Sign in / sign up with a Google ID token (from Google Identity Services).
@@ -150,8 +157,15 @@ export const api = {
                 body: JSON.stringify({ credential }),
             }),
 
-        // Public settings for the login screen (null = Google sign-in disabled).
-        config: () => apiFetch<{ googleClientId: string | null }>('/auth/config'),
+        // Public settings for the login screen (null = feature disabled), fetched
+        // once per page load and shared by the Google button and the anti-bot check.
+        config: () => {
+            authConfig ??= apiFetch<AuthConfig>('/auth/config').catch((err) => {
+                authConfig = null;
+                throw err;
+            });
+            return authConfig;
+        },
 
         logout: () => apiFetch<void>('/auth/logout', { method: 'POST' }),
 
