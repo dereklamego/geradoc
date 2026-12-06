@@ -69,6 +69,8 @@ const MOCK_USERS: IUser[] = [
         company_name: 'MestreDocs Admin Inc',
         brandColor: '#2563eb',
         monthlyUsage: 45,
+        emailVerified: true,
+        hasPassword: true,
     },
     {
         id: 'pro-1',
@@ -79,6 +81,8 @@ const MOCK_USERS: IUser[] = [
         company_name: 'Minha Empresa Premium',
         brandColor: '#7c3aed',
         monthlyUsage: 12,
+        emailVerified: true,
+        hasPassword: true,
     },
     {
         id: 'user-1',
@@ -88,6 +92,8 @@ const MOCK_USERS: IUser[] = [
         plan: 'free',
         company_name: 'Minha Prestadora ME',
         monthlyUsage: 1,
+        emailVerified: true,
+        hasPassword: true,
     }
 ];
 

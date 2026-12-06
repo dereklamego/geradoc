@@ -61,6 +61,12 @@ export class StripeProvider {
         return session;
     }
 
+    // Deletes the customer, which also cancels its subscriptions immediately.
+    // Paid invoices stay in Stripe.
+    async deleteCustomer(customerId: string): Promise<void> {
+        await this.getClient().customers.del(customerId);
+    }
+
     async cancelSubscription(subscriptionId: string) {
         const stripe = this.getClient();
         return stripe.subscriptions.update(subscriptionId, {

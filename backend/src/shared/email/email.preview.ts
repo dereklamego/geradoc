@@ -7,6 +7,9 @@ import {
     paymentReceivedEmail,
     paymentFailedEmail,
     planChangedEmail,
+    passwordResetEmail,
+    passwordChangedEmail,
+    accountDeletedEmail,
 } from './email.templates.ts';
 
 // Renders each transactional e-mail with sample data, so the design can be
@@ -18,7 +21,17 @@ const name = 'Marina Costa';
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
 
 const previews: Record<string, { label: string; build: () => EmailContent }> = {
-    'cadastro': { label: 'Cadastro (boas-vindas)', build: () => welcomeEmail({ name, appUrl }) },
+    'cadastro': {
+        label: 'Cadastro com senha (boas-vindas + confirmar e-mail)',
+        build: () => welcomeEmail({ name, appUrl, verifyUrl: `${appUrl}/confirmar-email?token=exemplo` }),
+    },
+    'cadastro-google': { label: 'Cadastro com Google (boas-vindas)', build: () => welcomeEmail({ name, appUrl }) },
+    'redefinir-senha': {
+        label: 'Esqueci a senha (link para redefinir)',
+        build: () => passwordResetEmail({ name, resetUrl: `${appUrl}/redefinir-senha?token=exemplo` }),
+    },
+    'senha-alterada': { label: 'Senha alterada', build: () => passwordChangedEmail({ name, appUrl, changedAt: new Date() }) },
+    'conta-excluida': { label: 'Conta excluída', build: () => accountDeletedEmail({ name, appUrl }) },
     'compra': {
         label: 'Compra / assinatura confirmada',
         build: () => purchaseConfirmedEmail({ name, plan: 'PROFISSIONAL', billingCycle: 'monthly', amount: 'R$ 29,90', nextRenewal: inDays(30), appUrl }),
