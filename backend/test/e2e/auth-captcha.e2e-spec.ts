@@ -8,6 +8,11 @@ vi.mock('../../src/shared/db/prisma.js', () => ({
             deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
             upsert: vi.fn().mockResolvedValue({ count: 1, expiresAt: new Date(Date.now() + 60_000) }),
         },
+        // Confirmation link of the welcome e-mail.
+        authToken: {
+            updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+            create: vi.fn().mockResolvedValue({}),
+        },
         user: {
             findUnique: vi.fn().mockResolvedValue(null),
             create: vi.fn().mockImplementation(({ data }: any) =>
@@ -23,7 +28,7 @@ import { prisma } from '../../src/shared/db/prisma.js';
 
 let app: FastifyInstance;
 const realFetch = globalThis.fetch;
-const body = { name: 'Bot', email: 'bot@exemplo.com', password: 'segredo123' };
+const body = { name: 'Bot', email: 'bot@exemplo.com', password: 'segredo123', acceptTerms: true };
 
 describe('Cadastro com Turnstile', () => {
     beforeAll(async () => {

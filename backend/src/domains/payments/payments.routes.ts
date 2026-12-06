@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { PaymentService, WebhookEventBusyError } from './payments.service.ts';
 import { StripeProvider } from './providers/stripe.provider.ts';
+import { requireVerifiedEmail } from '../../shared/http/middlewares/auth.middleware.ts';
 
 export async function paymentsRoutes(app: FastifyInstance) {
     const stripeProvider = new StripeProvider();
@@ -10,7 +11,7 @@ export async function paymentsRoutes(app: FastifyInstance) {
     app.post(
         '/create-checkout-session',
         {
-            preHandler: [app.authenticate],
+            preHandler: [app.authenticate, requireVerifiedEmail],
             schema: {
                 description: 'Cria uma sessão de checkout no Stripe',
                 tags: ['payments'],

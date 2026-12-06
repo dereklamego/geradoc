@@ -13,6 +13,7 @@ export async function adminRoutes(app: FastifyInstance) {
     // Middleware: require authenticated admin
     app.addHook('preHandler', async (request, reply) => {
         await authenticate(request, reply);
+        if (reply.sent) return; // 401 already sent
         const user = (request as any).user as UserPayload;
         if (user.role !== 'ADMIN') {
             return reply.status(403).send({ error: 'Forbidden', message: 'Admin only', code: 'FORBIDDEN' });

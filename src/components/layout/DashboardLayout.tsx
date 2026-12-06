@@ -4,7 +4,7 @@ import AppSidebar from './AppSidebar';
 import { useLocation, Outlet, Link, NavLink } from 'react-router-dom';
 import { planOf } from '@/lib/plans';
 import { useUser } from '@/store/useAppStore';
-import { FilePlus2, Files, LayoutDashboard, Users } from 'lucide-react';
+import { FilePlus2, Files, LayoutDashboard, MailWarning, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface DashboardLayoutProps {
@@ -76,6 +76,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = () => {
                     </header>
                     <main className="flex-1 overflow-auto p-4 pb-28 md:p-6 lg:p-8">
                         <div className="max-w-6xl mx-auto space-y-6">
+                            {user && !user.emailVerified && (
+                                <div role="status" className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                                    <MailWarning className="h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+                                    <p>
+                                        <strong>Confirme seu e-mail.</strong> Enviamos um link para{' '}
+                                        <strong>{user.email}</strong> quando você criou a conta. A confirmação é necessária para assinar um plano.
+                                    </p>
+                                </div>
+                            )}
                             <Outlet />
                         </div>
                     </main>

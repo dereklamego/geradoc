@@ -5,6 +5,8 @@ export interface IUser {
     email: string;
     role: 'user' | 'beta' | 'admin';
     plan: 'free' | 'profissional' | 'empresarial';
+    emailVerified: boolean;
+    hasPassword: boolean;
     company_name?: string;
     document?: string;
     phone?: string;

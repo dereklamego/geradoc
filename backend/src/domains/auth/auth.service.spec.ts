@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach, type MockedObject } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type MockedObject } from 'vitest';
 import { AuthService } from './auth.service.ts';
 import { AuthRepository } from './auth.repository.ts';
 import argon2 from 'argon2';
@@ -28,6 +28,10 @@ const mockUser = {
     scheduledPlan: null,
     scheduledPlanChangeAt: null,
     nextDocumentNumber: 1,
+    emailVerifiedAt: null,
+    sessionVersion: 0,
+    termsAcceptedAt: null,
+    termsVersion: null,
 };
 
 describe('AuthService', () => {
@@ -101,23 +105,24 @@ describe('AuthService', () => {
                 email: 'new@geradoc.com',
                 password: 'password123',
                 name: 'New User',
+                acceptTerms: true,
             });
 
             // Assert
             expect(result).toEqual(mockUser);
             expect(authRepository.create).toHaveBeenCalledWith(
-                expect.objectContaining({ email: 'new@geradoc.com' })
+                expect.objectContaining({ email: 'new@geradoc.com', termsVersion: expect.any(String) })
             );
         });
 
-        it('should throw "User already exists" if email is taken', async () => {
+        it('should answer 409 if email is taken', async () => {
             // Arrange
             vi.mocked(authRepository.findByEmail).mockResolvedValue(mockUser);
 
             // Act & Assert
             await expect(
-                authService.register({ email: 'test@geradoc.com', password: 'pass', name: 'Dup' })
-            ).rejects.toThrow('User already exists');
+                authService.register({ email: 'test@geradoc.com', password: 'password', name: 'Dup', acceptTerms: true })
+            ).rejects.toMatchObject({ statusCode: 409, code: 'EMAIL_TAKEN' });
 
             expect(authRepository.create).not.toHaveBeenCalled();
         });

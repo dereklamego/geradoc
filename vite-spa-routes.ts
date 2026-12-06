@@ -14,6 +14,9 @@ import type { Plugin } from "vite";
 const SPA_ROUTES = [
   "/login",
   "/register",
+  "/esqueci-senha",
+  "/redefinir-senha",
+  "/confirmar-email",
   "/recursos/gerador",
   "/recursos/modelos",
   "/recursos/relatorios",

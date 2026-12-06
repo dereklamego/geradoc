@@ -1,16 +1,21 @@
 import argon2 from 'argon2';
 import { AuthRepository } from './auth.repository.ts';
 import { RegisterInput, LoginInput } from './auth.schema.ts';
+import { TERMS_VERSION } from '../../shared/legal.ts';
 
 export class AuthService {
     constructor(private authRepository: AuthRepository) { }
 
+    // `data` comes through registerSchema: e-mail already trimmed and lower case.
     async register(data: RegisterInput) {
         const { email, password, name } = data;
 
         const existingUser = await this.authRepository.findByEmail(email);
         if (existingUser) {
-            throw new Error('User already exists');
+            const error = new Error('Já existe uma conta com este e-mail. Entre ou use "Esqueceu a senha?".');
+            (error as any).statusCode = 409;
+            (error as any).code = 'EMAIL_TAKEN';
+            throw error;
         }
 
         const passwordHash = await argon2.hash(password);
@@ -19,6 +24,8 @@ export class AuthService {
             email,
             passwordHash,
             name,
+            termsAcceptedAt: new Date(),
+            termsVersion: TERMS_VERSION,
         });
     }
 
@@ -54,17 +61,19 @@ export class AuthService {
 
         // Same e-mail already registered with a password: link the Google
         // account to it. Safe because Google has verified that e-mail.
-        const byEmail = await this.authRepository.findByEmail(identity.email);
+        const byEmail = await this.authRepository.findByEmail(identity.email.trim().toLowerCase());
         if (byEmail) {
             const user = await this.authRepository.linkGoogle(byEmail.id, identity.googleId);
             return { user, created: false };
         }
 
+        // Google has verified the address, so the account is born confirmed.
         const user = await this.authRepository.create({
-            email: identity.email,
+            email: identity.email.trim().toLowerCase(),
             name: identity.name,
             passwordHash: null,
             googleId: identity.googleId,
+            emailVerifiedAt: new Date(),
         });
         return { user, created: true };
     }

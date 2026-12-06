@@ -27,7 +27,10 @@ Atualizado em 2026-12-06.
 
 **Próximos passos, em ordem:**
 
-1. **Anti-robô no cadastro:** no ar em dev. Falta só você fazer um cadastro num navegador normal em `https://dev.mestredocs.com.br/register` e conferir que a conta é criada (o navegador headless é barrado pela Cloudflare, como deve ser).
+1. **Cadastro seguro (branch `feat/cadastro-seguro`):** abrir o PR, fazer o merge e, depois do deploy de dev, testar num navegador normal em `https://dev.mestredocs.com.br/register` (o headless é barrado pelo anti-robô):
+   - o cadastro exige o aceite dos termos e manda o e-mail de boas-vindas com o botão "Confirmar meu e-mail";
+   - o link confirma o e-mail e o aviso amarelo some do painel;
+   - "Esqueceu a senha?" manda o link, e a troca de senha e a exclusão de conta funcionam pelo Perfil.
 2. **Painel da Stripe (sandbox; repetir no live):**
    - Billing → recuperação de receita: depois de todas as novas tentativas, a assinatura tem que ficar **cancelada** ou **não paga**. Se ficar "vencida" (`past_due`), o inadimplente mantém o plano pago.
    - Billing → Customer portal: deixar só troca de cartão, faturas e cancelamento, e **desligar a troca de plano**. Senão o usuário troca de plano pelo portal, sem a confirmação nem o downgrade agendado do app.
@@ -61,6 +64,18 @@ gh auth switch --user dereklamego-tld   # volta para a conta da empresa
 Registro do que foi feito, do mais recente para o mais antigo.
 
 **2026-12-06**
+
+- **Cadastro seguro (branch `feat/cadastro-seguro`, ainda sem PR):**
+  - **Confirmação de e-mail:** o e-mail de boas-vindas traz um link de uso único (vale 7 dias). Sem confirmar, a pessoa usa o app normalmente, vê um aviso no painel e não consegue assinar plano (o checkout responde 403 `EMAIL_NOT_VERIFIED`). Não há botão de reenviar; redefinir a senha pelo e-mail também confirma o endereço.
+  - **Esqueci a senha:** telas `/esqueci-senha` e `/redefinir-senha`. Link de uso único que vale 1 hora, guardado só como hash; um pedido novo invalida o anterior; a resposta é a mesma exista ou não a conta; limite de 3 pedidos por hora por e-mail.
+  - **Troca de senha logado** (Perfil → Segurança da conta), pedindo a senha atual. A troca e a redefinição encerram as outras sessões e mandam o e-mail "Sua senha foi alterada".
+  - **Sessões:** o token leva uma versão (`sessionVersion`); trocar a senha ou usar "Sair de todos os aparelhos" encerra todas as sessões abertas. Conta apagada também derruba a sessão na hora.
+  - **Excluir conta** (Perfil), com a senha: cancela a assinatura na Stripe (exclui o cliente) antes de apagar os dados; se a Stripe não responder, nada é apagado. Manda o e-mail "Sua conta foi excluída".
+  - **Dados do cadastro:** e-mail guardado em minúsculas e sem espaços, nome obrigatório (2 a 100 caracteres), senha de 6 a 128 caracteres, e-mail repetido responde 409 com mensagem clara (antes era erro 500).
+  - **Aceite dos termos:** caixa obrigatória no cadastro; data e versão (`2026-12-06`) gravadas no usuário.
+  - **Política de privacidade** escrita em `/privacidade` e resumo em `/lgpd`, para você revisar.
+  - Migration `20261206120000_account_security` (colunas novas em `User` e tabela `AuthToken`).
+  - Conferido: 83 testes do backend com Postgres (18 novos para esses fluxos) e teste de ponta a ponta local com navegador headless (21 verificações, do cadastro à exclusão).
 
 - **Planos sem promessas que o produto não cumpre:** a tela de assinatura deixou de listar "Modelos básicos", "Todos os modelos", "Múltiplos usuários", "Suporte prioritário" e "Gerente de conta dedicado". O Empresarial passa a mostrar "Personalização de logo", que já tinha. O campo `premiumTemplates`, que nada usava, saiu dos limites do front e do back, e o aviso de downgrade compara "Relatórios" no lugar de "Modelos premium".
 - PRs #11 (cabeçalho dos e-mails), #13 (anti-robô) e #14 (planos sem promessas) mergeados em `develop`; deploy de dev ok.
@@ -465,8 +480,8 @@ Para fazer deploy da sua máquina em vez do GitHub, exporte as variáveis do amb
 
 Não são chaves nem infraestrutura, mas bloqueiam ou merecem decisão antes de abrir ao público:
 
-- **Termos de Uso e LGPD:** as páginas `/termos` e `/lgpd` ainda dizem "Em elaboração", e o produto trata CPF/CNPJ de terceiros e cobra assinatura.
-- **Contato e suporte:** a página `/contato` diz que não há canal de atendimento. Defina um e-mail real.
+- **Termos de Uso:** `/termos` ainda diz "Em elaboração", mas o cadastro já pede o aceite dele. A Política de Privacidade (`/privacidade`) e o resumo da LGPD (`/lgpd`) foram escritos em 2026-12-06 e precisam da sua revisão; não citam razão social nem CNPJ. Ao mudar o texto, atualize `TERMS_VERSION` em `backend/src/shared/legal.ts` e a data no topo da página.
+- **Contato e suporte:** a página `/contato` diz que não há canal de atendimento. Defina um e-mail real: a Política de Privacidade manda os pedidos da LGPD para essa página.
 - **Documentação da API:** o Swagger fica público em `/docs` também em produção.
 - **Monitoramento de erros:** não há Sentry ou equivalente. Os logs ficam no CloudWatch de cada Lambda.
 - **Lint do frontend:** o `eslint` aponta 133 erros antigos, por isso o CI ainda não roda lint.

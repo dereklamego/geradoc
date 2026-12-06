@@ -16,6 +16,9 @@ function mapUser(backendUser: BackendUser): IUser {
         email: backendUser.email,
         role: backendUser.role === 'ADMIN' ? 'admin' : 'user',
         plan,
+        // Absent in old persisted state: treat as confirmed until /auth/me says otherwise.
+        emailVerified: backendUser.emailVerified ?? true,
+        hasPassword: backendUser.hasPassword ?? true,
         company_name: profile?.companyName,
         logoUrl: profile?.logoUrl ?? undefined,
         brandColor: profile?.brandColor ?? undefined,

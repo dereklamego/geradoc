@@ -7,6 +7,9 @@ import {
     paymentReceivedEmail,
     paymentFailedEmail,
     planChangedEmail,
+    passwordResetEmail,
+    passwordChangedEmail,
+    accountDeletedEmail,
 } from './email.templates.ts';
 
 // One function per account event. All of them are safe to `await` from request
@@ -45,8 +48,23 @@ async function deliver(
 
 const appUrl = () => env.FRONTEND_URL;
 
-export function notifyWelcome(user: Recipient) {
-    return deliver('welcome', user, () => welcomeEmail({ name: user.name, appUrl: appUrl() }));
+// verifyToken: raw e-mail confirmation token (password sign-up only).
+export function notifyWelcome(user: Recipient, verifyToken?: string) {
+    const verifyUrl = verifyToken ? `${appUrl()}/confirmar-email?token=${encodeURIComponent(verifyToken)}` : undefined;
+    return deliver('welcome', user, () => welcomeEmail({ name: user.name, appUrl: appUrl(), verifyUrl }));
+}
+
+export function notifyPasswordReset(user: Recipient, resetToken: string) {
+    const resetUrl = `${appUrl()}/redefinir-senha?token=${encodeURIComponent(resetToken)}`;
+    return deliver('password_reset', user, () => passwordResetEmail({ name: user.name, resetUrl }));
+}
+
+export function notifyPasswordChanged(user: Recipient) {
+    return deliver('password_changed', user, () => passwordChangedEmail({ name: user.name, appUrl: appUrl(), changedAt: new Date() }));
+}
+
+export function notifyAccountDeleted(user: Recipient) {
+    return deliver('account_deleted', user, () => accountDeletedEmail({ name: user.name, appUrl: appUrl() }));
 }
 
 export function notifyPurchaseConfirmed(user: Recipient, a: {

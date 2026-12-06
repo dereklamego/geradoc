@@ -12,6 +12,9 @@ import { useAppStore, useAuthActions } from "./store/useAppStore";
 // Pages
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import VerifyEmail from "./pages/VerifyEmail";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
 import Reports from "./pages/Reports";
@@ -73,6 +76,9 @@ const App = () => {
           <Route path="/" element={<Index />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/esqueci-senha" element={<ForgotPassword />} />
+          <Route path="/redefinir-senha" element={<ResetPassword />} />
+          <Route path="/confirmar-email" element={<VerifyEmail />} />
           <Route path="/recursos/gerador" element={<GeradorFeature />} />
           <Route path="/recursos/modelos" element={<ModelosFeature />} />
           <Route path="/recursos/relatorios" element={<RelatoriosFeature />} />

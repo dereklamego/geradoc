@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { compressToBase64 } from '@/lib/image';
 import { SubscriptionStatusCard } from '@/components/subscription/SubscriptionStatusCard';
+import { AccountSecurity } from '@/components/account/AccountSecurity';
 import { isValidCpfOrCnpj } from '@/lib/br-document';
 
 const Profile = () => {
@@ -267,6 +268,8 @@ const Profile = () => {
                     </Card>
                 </div>
             </div>
+
+            <AccountSecurity />
         </div>
     );
 };
