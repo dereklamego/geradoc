@@ -46,8 +46,7 @@ Atualizado em 2026-12-06.
 7. Limpeza:
     - apagar no Neon o projeto antigo `fragrant-snow-73713660`;
     - opcionalmente, apagar o certificado antigo em us-east-1 (`527cd2fd-...`), que não é mais usado;
-    - apagar a branch `revert-2-feature/redesign-site` no GitHub, se o revert não foi de propósito;
-    - apagar os usuários de teste do banco de dev: `teste-claude-1796305844@exemplo.com`, os `e2e-…@exemplo.com` e `derek_lamego@hotmail.com.br` (endereço inexistente). Alguns têm assinatura de teste na Stripe.
+    - apagar a branch `revert-2-feature/redesign-site` no GitHub, se o revert não foi de propósito.
 
 Para gravar um secret sem que o valor apareça no chat, use o `gh` logado na conta pessoal. O comando pede o valor no terminal:
 
@@ -64,7 +63,8 @@ Registro do que foi feito, do mais recente para o mais antigo.
 **2026-12-06**
 
 - **Planos sem promessas que o produto não cumpre:** a tela de assinatura deixou de listar "Modelos básicos", "Todos os modelos", "Múltiplos usuários", "Suporte prioritário" e "Gerente de conta dedicado". O Empresarial passa a mostrar "Personalização de logo", que já tinha. O campo `premiumTemplates`, que nada usava, saiu dos limites do front e do back, e o aviso de downgrade compara "Relatórios" no lugar de "Modelos premium".
-- PRs #11 (cabeçalho dos e-mails) e #13 (anti-robô) mergeados em `develop`.
+- PRs #11 (cabeçalho dos e-mails), #13 (anti-robô) e #14 (planos sem promessas) mergeados em `develop`; deploy de dev ok.
+- **Banco de dev zerado:** as 8 contas (testes e as suas) foram apagadas com todos os dados ligados a elas. Os 5 clientes delas no sandbox da Stripe foram excluídos, o que cancelou as assinaturas de teste; os webhooks de cancelamento responderam 200. Para usar dev de novo, é preciso criar conta nova.
 
 **2026-12-04**
 
