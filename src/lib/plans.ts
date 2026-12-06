@@ -6,7 +6,6 @@ export interface PlanInfo {
     monthlyDocuments: number | null; // null = unlimited
     customLogo: boolean;
     watermark: boolean;
-    premiumTemplates: boolean;
     reports: boolean; // página de Relatórios e gráficos do Início
     rank: number;
 }
@@ -18,7 +17,6 @@ export const PLANS: Record<PlanId, PlanInfo> = {
         monthlyDocuments: 2,
         customLogo: false,
         watermark: true,
-        premiumTemplates: false,
         reports: false,
         rank: 0,
     },
@@ -28,7 +26,6 @@ export const PLANS: Record<PlanId, PlanInfo> = {
         monthlyDocuments: 30,
         customLogo: true,
         watermark: false,
-        premiumTemplates: true,
         reports: false,
         rank: 1,
     },
@@ -38,7 +35,6 @@ export const PLANS: Record<PlanId, PlanInfo> = {
         monthlyDocuments: null,
         customLogo: true,
         watermark: false,
-        premiumTemplates: true,
         reports: true,
         rank: 2,
     },

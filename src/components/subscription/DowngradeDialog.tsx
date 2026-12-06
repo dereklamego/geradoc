@@ -76,7 +76,7 @@ export function DowngradeDialog({
                         <FeatureRow label="Documentos" current={formatLimit(cur.monthlyDocuments)} target={formatLimit(tgt.monthlyDocuments)} />
                         <FeatureRow label="Marca d'água" current={cur.watermark ? 'Com marca' : 'Sem marca'} target={tgt.watermark ? 'Com marca' : 'Sem marca'} />
                         <FeatureRow label="Logo personalizada" current={cur.customLogo ? 'Sim' : 'Não'} target={tgt.customLogo ? 'Sim' : 'Não'} />
-                        <FeatureRow label="Modelos premium" current={cur.premiumTemplates ? 'Sim' : 'Não'} target={tgt.premiumTemplates ? 'Sim' : 'Não'} />
+                        <FeatureRow label="Relatórios" current={cur.reports ? 'Sim' : 'Não'} target={tgt.reports ? 'Sim' : 'Não'} />
                     </div>
                 </div>
 
