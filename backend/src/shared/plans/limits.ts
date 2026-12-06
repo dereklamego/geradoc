@@ -4,7 +4,6 @@ export interface PlanLimits {
     monthlyDocuments: number; // Infinity = unlimited
     customLogo: boolean;
     watermark: boolean;
-    premiumTemplates: boolean;
 }
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
@@ -12,19 +11,16 @@ export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
         monthlyDocuments: 2,
         customLogo: false,
         watermark: true,
-        premiumTemplates: false,
     },
     PROFISSIONAL: {
         monthlyDocuments: 30,
         customLogo: true,
         watermark: false,
-        premiumTemplates: true,
     },
     EMPRESARIAL: {
         monthlyDocuments: Number.POSITIVE_INFINITY,
         customLogo: true,
         watermark: false,
-        premiumTemplates: true,
     },
 };
 
