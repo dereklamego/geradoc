@@ -1,4 +1,4 @@
-﻿import { prisma } from '../../shared/db/prisma.ts';
+import { prisma } from '../../shared/db/prisma.ts';
 
 export class AuthRepository {
     async findByEmail(email: string) {
@@ -23,7 +23,15 @@ export class AuthRepository {
         return prisma.user.update({ where: { id: userId }, data: { googleId } });
     }
 
-    async create(data: { email: string; passwordHash: string | null; name: string; googleId?: string }) {
+    async create(data: {
+        email: string;
+        passwordHash: string | null;
+        name: string;
+        googleId?: string;
+        emailVerifiedAt?: Date;
+        termsAcceptedAt?: Date;
+        termsVersion?: string;
+    }) {
         return prisma.user.create({
             data,
         });

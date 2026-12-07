@@ -39,6 +39,11 @@ const envSchema = z.object({
     // Google sign-in: OAuth 2.0 "Web application" client id. Optional — when
     // missing, the Google button is hidden and /auth/google answers 503.
     GOOGLE_CLIENT_ID: z.string().optional(),
+    // Cloudflare Turnstile (anti-bot check on sign-up). Optional — when the
+    // secret is missing the check is skipped (local and tests). The site key is
+    // public: the frontend gets it from GET /auth/config.
+    TURNSTILE_SITE_KEY: z.string().optional(),
+    TURNSTILE_SECRET_KEY: z.string().optional(),
 });
 
 const result = envSchema.safeParse(process.env);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthActions, useIsAuthLoading } from '@/store/useAppStore';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -51,21 +51,24 @@ const Login = () => {
                                 placeholder="exemplo@email.com"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
+                                autoComplete="email"
                                 required
                             />
                         </div>
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
                                 <Label htmlFor="password">Senha</Label>
-                                <Button variant="link" className="px-0 font-normal text-xs" type="button">
+                                <Link to="/esqueci-senha" className="text-xs text-primary underline-offset-4 hover:underline">
                                     Esqueceu a senha?
-                                </Button>
+                                </Link>
                             </div>
                             <Input
                                 id="password"
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
+                                autoComplete="current-password"
+                                maxLength={128}
                                 required
                             />
                         </div>

@@ -138,9 +138,8 @@ const Subscription = () => {
       period: null,
       icon: null,
       features: [
-        "2 documentos por mês",
+        "5 documentos por mês",
         "Marca d'água MestreDocs",
-        "Modelos básicos",
       ],
       current: choiceFor("FREE") === "current",
       action: actionFor("FREE"),
@@ -156,9 +155,7 @@ const Subscription = () => {
       features: [
         "30 documentos por mês",
         "Sem marca d'água",
-        "Todos os modelos",
         "Personalização de logo",
-        "Suporte prioritário",
       ],
       popular: true,
       current: choiceFor("PROFISSIONAL") === "current",
@@ -174,10 +171,8 @@ const Subscription = () => {
       features: [
         "Documentos ilimitados",
         "Sem marca d'água",
-        "Todos os modelos",
-        "Múltiplos usuários",
+        "Personalização de logo",
         "Relatórios avançados",
-        "Gerente de conta dedicado",
       ],
       popular: false,
       current: choiceFor("EMPRESARIAL") === "current",

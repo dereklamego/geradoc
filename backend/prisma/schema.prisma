@@ -25,6 +25,16 @@ model User {
   role         Role    @default(USER)
   plan         Plan    @default(FREE)
 
+  // Set when the owner opens the confirmation link (or resets the password by
+  // e-mail, which proves the same thing). Google accounts are born confirmed.
+  emailVerifiedAt DateTime?
+  // Goes into every session JWT ("sv"). Bumping it ends all open sessions:
+  // password change/reset and "sign out everywhere".
+  sessionVersion  Int       @default(0)
+  // Acceptance of the Terms of Use and Privacy Policy at sign-up.
+  termsAcceptedAt DateTime?
+  termsVersion    String?
+
   // Stripe Integration
   stripeCustomerId     String?       @unique
   stripeSubscriptionId String?       @unique
@@ -49,6 +59,7 @@ model User {
   services       Service[]
   companyProfile CompanyProfile?
   planEvents     PlanEvent[]
+  authTokens     AuthToken[]
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 }
@@ -124,6 +135,26 @@ model DocumentDraft {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   content   Json
   updatedAt DateTime @updatedAt
+}
+
+// Single-use links sent by e-mail (confirm e-mail, reset password). Only the
+// SHA-256 of the token is stored: a database leak doesn't expose usable links.
+model AuthToken {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
 }
 
 enum Role {

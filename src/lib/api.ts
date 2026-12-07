@@ -14,6 +14,8 @@ export interface BackendUser {
     email: string;
     role: 'USER' | 'BETA' | 'ADMIN';
     plan: 'FREE' | 'PROFISSIONAL' | 'EMPRESARIAL';
+    emailVerified?: boolean;
+    hasPassword?: boolean;
     stripeCustomerId?: string | null;
     companyProfile?: {
         companyName: string;
@@ -127,6 +129,12 @@ async function apiFetch<T>(
     return res.json() as Promise<T>;
 }
 
+interface AuthConfig {
+    googleClientId: string | null;
+    turnstileSiteKey: string | null;
+}
+let authConfig: Promise<AuthConfig> | null = null;
+
 // --- API namespaces ---
 export const api = {
     auth: {
@@ -137,11 +145,35 @@ export const api = {
                 body: JSON.stringify({ email, password }),
             }),
 
-        register: (name: string, email: string, password: string) =>
+        // captchaToken: Cloudflare Turnstile token, when the backend asks for one.
+        register: (name: string, email: string, password: string, captchaToken?: string) =>
             apiFetch<{ user: BackendUser }>('/auth/register', {
                 method: 'POST',
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify({ name, email, password, captchaToken, acceptTerms: true }),
             }),
+
+        // Links sent by e-mail: work without a session.
+        verifyEmail: (token: string) =>
+            apiFetch<{ ok: true }>('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) }),
+
+        forgotPassword: (email: string) =>
+            apiFetch<{ ok: true }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+
+        resetPassword: (token: string, password: string) =>
+            apiFetch<{ ok: true }>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
+
+        // Logged in. Ends the other sessions; this one gets a new cookie.
+        changePassword: (currentPassword: string, newPassword: string) =>
+            apiFetch<{ ok: true }>('/auth/change-password', {
+                method: 'POST',
+                body: JSON.stringify({ currentPassword, newPassword }),
+            }),
+
+        logoutAll: () => apiFetch<void>('/auth/logout-all', { method: 'POST' }),
+
+        // password for accounts that have one; otherwise confirmation = "EXCLUIR".
+        deleteAccount: (confirm: { password?: string; confirmation?: string }) =>
+            apiFetch<void>('/auth/account', { method: 'DELETE', body: JSON.stringify(confirm) }),
 
         // Sign in / sign up with a Google ID token (from Google Identity Services).
         google: (credential: string) =>
@@ -150,8 +182,15 @@ export const api = {
                 body: JSON.stringify({ credential }),
             }),
 
-        // Public settings for the login screen (null = Google sign-in disabled).
-        config: () => apiFetch<{ googleClientId: string | null }>('/auth/config'),
+        // Public settings for the login screen (null = feature disabled), fetched
+        // once per page load and shared by the Google button and the anti-bot check.
+        config: () => {
+            authConfig ??= apiFetch<AuthConfig>('/auth/config').catch((err) => {
+                authConfig = null;
+                throw err;
+            });
+            return authConfig;
+        },
 
         logout: () => apiFetch<void>('/auth/logout', { method: 'POST' }),
 

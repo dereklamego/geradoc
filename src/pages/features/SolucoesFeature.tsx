@@ -11,7 +11,7 @@ const SolucoesFeature = () => (
         items={[
           {
             title: "Para autônomos",
-            text: "Cadastre seus clientes e serviços uma vez e gere o documento em 4 passos. O plano Gratuito inclui 2 documentos por mês; o Profissional, 30 por mês, com a sua logo e sem marca d'água.",
+            text: "Cadastre seus clientes e serviços uma vez e gere o documento em 4 passos. O plano Gratuito inclui 5 documentos por mês; o Profissional, 30 por mês, com a sua logo e sem marca d'água.",
           },
           {
             title: "Para pequenas empresas",

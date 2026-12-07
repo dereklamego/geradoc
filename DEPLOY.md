@@ -2,7 +2,7 @@
 
 Tudo o que precisa ser **criado ou configurado por você** para colocar o MestreDocs no ar, nos ambientes de **dev** e **prod**. O código já está pronto para o deploy; o que sobra são contas, domínio, chaves e cliques em painéis.
 
-Atualizado em 2026-12-02.
+Atualizado em 2026-12-06.
 
 ## Situação atual
 
@@ -22,23 +22,31 @@ Atualizado em 2026-12-02.
   - secrets `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` e `SERVERLESS_ACCESS_KEY`;
   - variáveis `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`, `FRONTEND_URL`, `API_DOMAIN`, `COOKIE_DOMAIN` e `EMAIL_FROM`.
 - Só no `development`: as chaves de teste do Stripe (`STRIPE_SECRET_KEY` e `STRIPE_PUBLIC_KEY`) e o `STRIPE_WEBHOOK_SECRET` do destino `mestredocs-dev` (sandbox "GeraDoc - DEV").
+- **E-mails (Resend):** domínio `mestredocs.com.br` verificado (região São Paulo), com DKIM, SPF e DMARC no Route 53. O `RESEND_API_KEY` de dev (chave `mestredocs-dev`, só envio) está gravado no `development`, e os e-mails chegam de verdade.
+- **Fluxo de assinatura testado em dev** com navegador headless: compra, upgrade, downgrade agendado, cancelar a mudança, cancelar a assinatura e manter assinatura.
 
 **Próximos passos, em ordem:**
 
-1. Fazer o merge do PR #6 (webhook da Stripe) e repetir uma compra em dev com o cartão `4242`. Conferir nos logs que sai um único e-mail de compra e que o lock funciona no Neon (pooler).
-   - No Stripe, em Billing → recuperação de receita: depois de todas as novas tentativas, a assinatura tem que ficar **cancelada** ou **não paga**. Se ficar "vencida" (`past_due`), o inadimplente mantém o plano pago.
-   - Ainda não feito: chave de idempotência no envio pelo Resend (id do evento) e o mesmo lock em `syncBilling`, `changePlan` e no cancelamento.
-2. Opcional (proposto, ainda não feito):
-   - recarregar `/app/clientes/:id` dá 404, porque o host não usa o `404.html` (navegar pelo app funciona). Correção possível: trocar a rota por `/app/clientes?id=...`;
-   - fazer o build do frontend **falhar** quando `VITE_API_URL` não estiver definida em produção, em vez de cair em `localhost`.
-3. Configurar o Resend (passo 6) e gravar `RESEND_API_KEY`. Quando o Resend mostrar os registros DNS, eles podem ser colados no chat: são públicos, e eu crio no Route 53.
-4. Configurar o Google (passo 7), se quiser login com Google.
-5. Renomear a conta do Stripe de "GeraDoc" para MestreDocs (passo 5.1).
-6. Para prod:
+1. **Cadastro seguro (branch `feat/cadastro-seguro`):** abrir o PR, fazer o merge e, depois do deploy de dev, testar num navegador normal em `https://dev.mestredocs.com.br/register` (o headless é barrado pelo anti-robô):
+   - o cadastro exige o aceite dos termos e manda o e-mail de boas-vindas com o botão "Confirmar meu e-mail";
+   - o link confirma o e-mail e o aviso amarelo some do painel;
+   - "Esqueceu a senha?" manda o link, e a troca de senha e a exclusão de conta funcionam pelo Perfil.
+2. **Painel da Stripe (sandbox; repetir no live):**
+   - Billing → recuperação de receita: depois de todas as novas tentativas, a assinatura tem que ficar **cancelada** ou **não paga**. Se ficar "vencida" (`past_due`), o inadimplente mantém o plano pago.
+   - Billing → Customer portal: deixar só troca de cartão, faturas e cancelamento, e **desligar a troca de plano**. Senão o usuário troca de plano pelo portal, sem a confirmação nem o downgrade agendado do app.
+   - Renomear a conta de "GeraDoc" para MestreDocs (passo 5.1). O nome antigo ainda aparece no checkout ("Área restrita de GeraDoc") e na página da fatura.
+3. Configurar o Google (passo 7), se quiser login com Google.
+4. Para prod:
    - as chaves live do Stripe, o webhook live e os 6 `STRIPE_PRICE_*` (passo 5.3);
-   - no Amplify, um segundo ambiente para a `main`, com `app.mestredocs.com.br` e `VITE_API_URL` = `https://api.mestredocs.com.br/api`.
-7. Segurança: ativar MFA no root e no usuário `dereklamego`.
-8. Limpeza:
+   - o `RESEND_API_KEY` de prod (chave `mestredocs-prod`) no Environment `production`;
+   - no Amplify, um segundo ambiente para a `main`, com o domínio `mestredocs.com.br` (e `www` redirecionando para ele) e `VITE_API_URL` = `https://api.mestredocs.com.br/api`.
+5. Segurança: ativar MFA no root e no usuário `dereklamego`.
+6. Opcional (proposto, ainda não feito):
+   - recarregar `/app/clientes/:id` dá 404, porque o host não usa o `404.html` (navegar pelo app funciona). Correção possível: trocar a rota por `/app/clientes?id=...`;
+   - fazer o build do frontend **falhar** quando `VITE_API_URL` não estiver definida em produção, em vez de cair em `localhost`;
+   - colocar a troca de plano feita pelo admin sob o mesmo lock por usuário do webhook;
+   - atualizar as GitHub Actions que ainda usam Node 20.
+7. Limpeza:
     - apagar no Neon o projeto antigo `fragrant-snow-73713660`;
     - opcionalmente, apagar o certificado antigo em us-east-1 (`527cd2fd-...`), que não é mais usado;
     - apagar a branch `revert-2-feature/redesign-site` no GitHub, se o revert não foi de propósito.
@@ -55,9 +63,64 @@ gh auth switch --user dereklamego-tld   # volta para a conta da empresa
 
 Registro do que foi feito, do mais recente para o mais antigo.
 
+**2026-12-06**
+
+- **Cadastro seguro (branch `feat/cadastro-seguro`, ainda sem PR):**
+  - **Confirmação de e-mail:** o e-mail de boas-vindas traz um link de uso único (vale 7 dias). Sem confirmar, a pessoa usa o app normalmente, vê um aviso no painel e não consegue assinar plano (o checkout responde 403 `EMAIL_NOT_VERIFIED`). Não há botão de reenviar; redefinir a senha pelo e-mail também confirma o endereço.
+  - **Esqueci a senha:** telas `/esqueci-senha` e `/redefinir-senha`. Link de uso único que vale 1 hora, guardado só como hash; um pedido novo invalida o anterior; a resposta é a mesma exista ou não a conta; limite de 3 pedidos por hora por e-mail.
+  - **Troca de senha logado** (Perfil → Segurança da conta), pedindo a senha atual. A troca e a redefinição encerram as outras sessões e mandam o e-mail "Sua senha foi alterada".
+  - **Sessões:** o token leva uma versão (`sessionVersion`); trocar a senha ou usar "Sair de todos os aparelhos" encerra todas as sessões abertas. Conta apagada também derruba a sessão na hora.
+  - **Excluir conta** (Perfil), com a senha: cancela a assinatura na Stripe (exclui o cliente) antes de apagar os dados; se a Stripe não responder, nada é apagado. Manda o e-mail "Sua conta foi excluída".
+  - **Dados do cadastro:** e-mail guardado em minúsculas e sem espaços, nome obrigatório (2 a 100 caracteres), senha de 6 a 128 caracteres, e-mail repetido responde 409 com mensagem clara (antes era erro 500).
+  - **Aceite dos termos:** caixa obrigatória no cadastro; data e versão (`2026-12-06`) gravadas no usuário.
+  - **Política de privacidade** escrita em `/privacidade` e resumo em `/lgpd`, para você revisar.
+  - Migration `20261206120000_account_security` (colunas novas em `User` e tabela `AuthToken`).
+  - Conferido: 83 testes do backend com Postgres (18 novos para esses fluxos) e teste de ponta a ponta local com navegador headless (21 verificações, do cadastro à exclusão).
+
+- **Planos sem promessas que o produto não cumpre:** a tela de assinatura deixou de listar "Modelos básicos", "Todos os modelos", "Múltiplos usuários", "Suporte prioritário" e "Gerente de conta dedicado". O Empresarial passa a mostrar "Personalização de logo", que já tinha. O campo `premiumTemplates`, que nada usava, saiu dos limites do front e do back, e o aviso de downgrade compara "Relatórios" no lugar de "Modelos premium".
+- PRs #11 (cabeçalho dos e-mails), #13 (anti-robô) e #14 (planos sem promessas) mergeados em `develop`; deploy de dev ok.
+- **Banco de dev zerado:** as 8 contas (testes e as suas) foram apagadas com todos os dados ligados a elas. Os 5 clientes delas no sandbox da Stripe foram excluídos, o que cancelou as assinaturas de teste; os webhooks de cancelamento responderam 200. Para usar dev de novo, é preciso criar conta nova.
+
+**2026-12-04**
+
+- **Branches `develop` e `main` protegidas** (ruleset "Proteger develop e main" no GitHub):
+  - não podem ser apagadas nem receber force push;
+  - toda mudança entra por PR, com os checks de frontend e backend passando;
+  - o admin (`dereklamego`) pode passar por cima das regras em caso de emergência.
+- **Domínio de produção:** passa a ser `mestredocs.com.br` (com `www` redirecionando), no lugar de `app.mestredocs.com.br`, porque o site e o sistema são um app só. `FRONTEND_URL` do `production` atualizado.
+- **Actions de PRs de fora:** os workflows de PRs vindos de fork só rodam depois que você aprova, para qualquer pessoa de fora (antes, só para quem contribuía pela primeira vez).
+- **Anti-robô no ar em dev:**
+  - Widget `MestreDocs` criado no Turnstile (hostnames `dev.mestredocs.com.br` e `mestredocs.com.br`, modo Managed). `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` gravados em `development` e `production`.
+  - PR #13 mergeado. O primeiro deploy rodou antes das chaves, então o deploy de dev foi disparado de novo à mão; `/api/auth/config` passou a entregar a Site Key.
+  - Conferido: cadastro direto na API sem token responde 400 (`CAPTCHA_FAILED`); a tela de cadastro mostra o widget, e o navegador headless fica preso no "Confirme que é humano" com o botão desabilitado.
+- **Anti-robô no cadastro (PR #13):**
+  - Cloudflare Turnstile na tela de cadastro.
+  - O backend confere o token antes de criar a conta: sem token válido, responde 400 e nenhuma conta é criada (nem e-mail de boas-vindas). Se a Cloudflare não responder, responde 503 em vez de liberar.
+  - Sem `TURNSTILE_SECRET_KEY` a verificação é pulada, então nada muda até as chaves serem gravadas.
+  - Conferido contra a Cloudflare real com as chaves de teste públicas dela.
+- **Cabeçalho dos e-mails (PR #11, aberto):** ainda mostrava o logotipo "GeraDoc". Passou a escrever "MestreDocs". Os 5 e-mails foram reenviados de teste com o cabeçalho novo e aprovados.
+
 **2026-12-03**
 
-- **Webhook da Stripe consistente (PR #6, aberto):**
+- **E-mails no ar em dev (Resend):**
+  - Domínio `mestredocs.com.br` adicionado no Resend (região São Paulo). Os registros foram criados no Route 53: TXT `resend._domainkey` (DKIM), CNAME `send` e `rsend` (envio) e TXT `_dmarc` (`p=none`).
+  - `RESEND_API_KEY` (chave `mestredocs-dev`, só envio) gravado no `development`.
+  - Teste com cadastro, compra e upgrade: boas-vindas, assinatura confirmada, plano alterado e pagamento recebido chegaram, um de cada.
+- **E-mails sem duplicata (PR #10):** os e-mails do webhook vão ao Resend com uma chave de idempotência (sessão do checkout, fatura ou evento). Se a Lambda morrer depois de enviar e a Stripe reenviar o evento, o Resend descarta a cópia.
+- **Manter assinatura (PR #9):** botão no aviso de cancelamento e rota `POST /api/payments/resume-subscription`, que desfaz o cancelamento agendado no mesmo plano, sem cobrar nada.
+- **Teste de ponta a ponta em dev com navegador headless** (Playwright, conta nova, cartão `4242`): cadastro, checkout, upgrade, downgrade agendado, cancelar a mudança, cancelar a assinatura e manter assinatura. Na Stripe ficou uma assinatura só, com as faturas certas, e os logs não mostraram erro.
+- **Troca de plano na assinatura existente (PR #8, mergeado):**
+  - Antes, quem já assinava e escolhia outro plano passava por um novo checkout e ficava com **duas** assinaturas cobrando.
+  - Agora `POST /api/payments/change-plan` altera a assinatura que já existe:
+    - upgrade na hora, com cobrança proporcional (se o cartão recusar, nada muda e a API responde 402);
+    - downgrade agendado para o fim do período, com um *subscription schedule*;
+    - plano grátis cancela no fim do período;
+    - escolher um plano pago desfaz um cancelamento pendente.
+  - `DELETE /api/payments/scheduled-change` desfaz o downgrade agendado. O checkout responde 409 para quem já assina, e `PATCH /auth/plan` não vale mais para assinaturas da Stripe.
+  - A tela de assinatura abre no ciclo atual, pede confirmação no upgrade e mostra o downgrade agendado.
+  - Testado contra o sandbox real da Stripe (proporcional, fases do schedule, liberação, retomada e cartão recusado) e com 32 testes de integração.
+- PR #6 mergeado. Compra repetida em dev com uma conta nova: um único e-mail de compra, nenhum e-mail de troca de plano e nenhum erro de lock no Neon.
+- **Webhook da Stripe consistente (PR #6):**
   - Testes de integração com Postgres real mostraram eventos simultâneos processados em dobro, e-mails duplicados, uma leitura antiga sobrescrevendo um upgrade e status (`incomplete`, `incomplete_expired`, `paused`) mantendo o plano pago.
   - Correção:
     - reserva atômica do evento em `StripeEvent` (colunas `claimedAt` e `processedAt`, migration `20261203150000_stripe_event_claim`), com 409 para entregas simultâneas;
@@ -116,7 +179,7 @@ Registro do que foi feito, do mais recente para o mais antigo.
 | | **dev** | **prod** |
 |---|---|---|
 | Branch do git | `develop` | `main` |
-| Site | `https://dev.mestredocs.com.br` | `https://app.mestredocs.com.br` |
+| Site | `https://dev.mestredocs.com.br` | `https://mestredocs.com.br` |
 | API | `https://api-dev.mestredocs.com.br` (Lambda stage `dev`) | `https://api.mestredocs.com.br` (Lambda stage `prod`) |
 | Banco | branch `development` do Neon | branch principal (`production`) do Neon |
 | Stripe | modo **teste** (cartões de teste) | modo **live** (cobrança real) |
@@ -133,7 +196,7 @@ O fluxo de trabalho:
 Cada ambiente tem o próprio nome de cookie, definido no `backend/serverless.yml`. Por isso os dois podem dividir o domínio `mestredocs.com.br` sem que a sessão de um vaze para o outro.
 
 ```
-Navegador ──▶ Amplify Hosting (1 app, 2 branches)    dev.mestredocs.com.br  /  app.mestredocs.com.br
+Navegador ──▶ Amplify Hosting (1 app, 2 branches)    dev.mestredocs.com.br  /  mestredocs.com.br
      │
      └──────▶ API Gateway + Lambda (Fastify)        api-dev.mestredocs.com.br  /  api.mestredocs.com.br   [AWS us-east-2, conta pessoal]
                      │
@@ -263,9 +326,9 @@ Cada endpoint tem o próprio `whsec_`. O do `stripe listen` local não serve em 
 
 O sistema envia e-mails de boas-vindas, confirmação de compra, pagamento recebido, falha de cobrança e mudança de plano. Sem a chave, tudo funciona, mas nenhum e-mail sai.
 
-- [ ] Criar conta em [resend.com](https://resend.com). O plano grátis basta para começar.
-- [ ] Domains → adicionar `mestredocs.com.br` e criar no Route 53 os registros que o Resend mostrar (SPF, DKIM e, de preferência, DMARC). Esperar ficar "Verified".
-- [ ] API Keys → gerar **duas** chaves com permissão de envio, uma por ambiente (`RESEND_API_KEY`). Assim dá para revogar a de dev sem afetar prod.
+- [x] Criar conta em [resend.com](https://resend.com). O plano grátis basta para começar.
+- [x] Domains → adicionar `mestredocs.com.br` e criar no Route 53 os registros que o Resend mostrar (SPF, DKIM e, de preferência, DMARC). Esperar ficar "Verified".
+- [ ] API Keys → gerar **duas** chaves com permissão de envio, uma por ambiente (`RESEND_API_KEY`). Assim dá para revogar a de dev sem afetar prod. A de dev (`mestredocs-dev`) já está gravada; falta a de prod (`mestredocs-prod`).
 - [ ] Remetente, igual nos dois ambientes (precisa ser do domínio verificado):
 
 ```env
@@ -280,8 +343,30 @@ Sem esta configuração, o botão "Entrar com Google" simplesmente não aparece.
 
 - [ ] Em [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials), criar um projeto.
 - [ ] Configurar a tela de consentimento OAuth (tipo "Externo") e **publicar o app**. Em modo "Teste", só usuários cadastrados conseguem entrar.
-- [ ] Criar um "ID do cliente OAuth" do tipo "Aplicativo da Web", com as origens autorizadas `https://app.mestredocs.com.br`, `https://dev.mestredocs.com.br` e, se quiser testar local, `http://localhost:8080`.
+- [ ] Criar um "ID do cliente OAuth" do tipo "Aplicativo da Web", com as origens autorizadas `https://mestredocs.com.br`, `https://dev.mestredocs.com.br` e, se quiser testar local, `http://localhost:8080`.
 - [ ] Guardar o ID como `GOOGLE_CLIENT_ID` nos dois ambientes. Não precisa da chave secreta nem de URI de redirecionamento.
+
+## 7.1 Anti-robô no cadastro (Cloudflare Turnstile)
+
+Sem esta configuração, o cadastro funciona sem a verificação (o widget não aparece). O código está no PR #13.
+
+- [x] Criar conta grátis em [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). Não precisa mover o DNS para a Cloudflare: ele continua no Route 53.
+- [x] No menu, **Turnstile → Add widget**:
+  - Nome: `MestreDocs`
+  - Hostnames: `dev.mestredocs.com.br` e `mestredocs.com.br` (um widget só serve os dois ambientes)
+  - Modo: **Managed**
+- [x] Ele mostra a **Site Key** (pública) e a **Secret Key**. Gravar nos dois Environments:
+
+```bash
+gh auth switch --user dereklamego
+gh variable set TURNSTILE_SITE_KEY --env development -R dereklamego/geradoc   # cole a Site Key
+gh secret set TURNSTILE_SECRET_KEY --env development -R dereklamego/geradoc   # cole a Secret Key
+gh variable set TURNSTILE_SITE_KEY --env production -R dereklamego/geradoc
+gh secret set TURNSTILE_SECRET_KEY --env production -R dereklamego/geradoc
+gh auth switch --user dereklamego-tld
+```
+
+- [x] Fazer o merge do PR #13 (o deploy de dev já sobe com as chaves) e testar um cadastro em `https://dev.mestredocs.com.br/register`.
 
 ## 8. GitHub (CI/CD do backend)
 
@@ -342,7 +427,7 @@ git push -u origin develop
 |------|-------------|------------|
 | `AWS_ACCOUNT_ID` | número da conta pessoal | número da conta pessoal |
 | `AWS_DEPLOY_ROLE_ARN` | saída do passo 8.1 | saída do passo 8.1 |
-| `FRONTEND_URL` | `https://dev.mestredocs.com.br` | `https://app.mestredocs.com.br` |
+| `FRONTEND_URL` | `https://dev.mestredocs.com.br` | `https://mestredocs.com.br` |
 | `API_DOMAIN` | `api-dev.mestredocs.com.br` | `api.mestredocs.com.br` |
 | `COOKIE_DOMAIN` | `.mestredocs.com.br` | `.mestredocs.com.br` |
 | `STRIPE_PUBLIC_KEY` | `pk_test_...` | `pk_live_...` |
@@ -358,7 +443,7 @@ Um único app no Amplify, com uma branch por ambiente.
 
 **Na prática (2026-12-03):** o console criou o app no **Amplify novo**. O app se chama `mestredoc` e o seu primeiro ambiente, "production", roda a `develop`. Os nomes dos menus mudaram: "Environment variables", "Domains", "Settings" e "Deployments" → "Create deployment". A CLI não configura esse tipo de app, então tudo é pelo console. Os checkboxes abaixo continuam valendo como lista do que configurar.
 
-**Ordem:** crie o app só depois que a `develop` tiver o `amplify.yml` e a marca nova, ou seja, depois do merge do PR `feature/redesign-site`. Conecte **só a `develop`** primeiro. A `main` entra quando dev estiver validado. Conectar a `main` antes publica o site antigo em `app.mestredocs.com.br`.
+**Ordem:** crie o app só depois que a `develop` tiver o `amplify.yml` e a marca nova, ou seja, depois do merge do PR `feature/redesign-site`. Conecte **só a `develop`** primeiro. A `main` entra quando dev estiver validado. Conectar a `main` antes publica o site antigo em `mestredocs.com.br`.
 
 - [ ] Antes de começar, confira que o navegador está logado no GitHub com a conta **pessoal** (`dereklamego`). O Amplify instala o GitHub App na conta logada.
 - [ ] No console da AWS (conta pessoal, região **Ohio / `us-east-2`**): Amplify → "Deploy an app" → GitHub → repositório `geradoc`, branch **`develop`**. O Amplify usa o `amplify.yml` da raiz.
@@ -395,9 +480,8 @@ Para fazer deploy da sua máquina em vez do GitHub, exporte as variáveis do amb
 
 Não são chaves nem infraestrutura, mas bloqueiam ou merecem decisão antes de abrir ao público:
 
-- **Termos de Uso e LGPD:** as páginas `/termos` e `/lgpd` ainda dizem "Em elaboração", e o produto trata CPF/CNPJ de terceiros e cobra assinatura.
-- **Contato e suporte:** a página `/contato` diz que não há canal de atendimento. Defina um e-mail real.
-- **Tela de assinatura:** `src/pages/Subscription.tsx` ainda lista "Múltiplos usuários", "Gerente de conta dedicado" e "Suporte prioritário", que o produto não entrega.
+- **Termos de Uso:** `/termos` ainda diz "Em elaboração", mas o cadastro já pede o aceite dele. A Política de Privacidade (`/privacidade`) e o resumo da LGPD (`/lgpd`) foram escritos em 2026-12-06 e precisam da sua revisão; não citam razão social nem CNPJ. Ao mudar o texto, atualize `TERMS_VERSION` em `backend/src/shared/legal.ts` e a data no topo da página.
+- **Contato e suporte:** a página `/contato` diz que não há canal de atendimento. Defina um e-mail real: a Política de Privacidade manda os pedidos da LGPD para essa página.
 - **Documentação da API:** o Swagger fica público em `/docs` também em produção.
 - **Monitoramento de erros:** não há Sentry ou equivalente. Os logs ficam no CloudWatch de cada Lambda.
 - **Lint do frontend:** o `eslint` aponta 133 erros antigos, por isso o CI ainda não roda lint.

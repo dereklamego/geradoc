@@ -177,7 +177,7 @@ O front (Amplify) e o back (Lambda) ficam em domínios de infraestrutura totalme
 
 Por isso, antes de testar o fluxo de login integrado entre Amplify e Lambda, é necessário:
 1. Ter um domínio próprio (ex.: `mestredocs.com.br`) com Hosted Zone no **Route 53**.
-2. Configurar o Amplify com domínio custom em `app.mestredocs.com.br`.
+2. Configurar o Amplify com domínio custom em `mestredocs.com.br` (com `www` redirecionando).
 3. Configurar o API Gateway com domínio custom em `api.mestredocs.com.br`.
 
 Sem isso, dá para testar a API isoladamente (Swagger em `/docs`, Postman, `curl`), mas não o login via navegador entre os dois domínios.
@@ -215,7 +215,7 @@ API_DOMAIN=api.mestredocs.com.br
 NODE_ENV=production
 DATABASE_URL="postgresql://usuario:senha@host:5432/geradoc?schema=public"
 JWT_SECRET="segredo_de_producao"
-FRONTEND_URL="https://app.mestredocs.com.br"
+FRONTEND_URL="https://mestredocs.com.br"
 STRIPE_PUBLIC_KEY="pk_live_..."
 STRIPE_SECRET_KEY="sk_live_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."

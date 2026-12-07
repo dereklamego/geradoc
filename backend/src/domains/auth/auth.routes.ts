@@ -1,4 +1,4 @@
-﻿import { FastifyInstance } from 'fastify';
+import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { User } from '@prisma/client';
 import { AuthRepository } from './auth.repository.ts';
@@ -6,9 +6,25 @@ import { AuthService } from './auth.service.ts';
 import { changePlan, cancelScheduledPlanChange } from '../../shared/billing/billing.service.ts';
 import { PLAN_LIMITS, isDowngrade } from '../../shared/plans/limits.ts';
 import { prisma } from '../../shared/db/prisma.ts';
-import { setAuthCookie, clearAuthCookie } from '../../shared/http/cookies.ts';
+import { clearAuthCookie } from '../../shared/http/cookies.ts';
 import { rateLimit, resetRateLimit } from '../../shared/http/middlewares/rate-limit.middleware.ts';
+import { requireHuman } from '../../shared/http/middlewares/turnstile.middleware.ts';
 import { notifyWelcome } from '../../shared/email/notifications.ts';
+import { AccountService } from './account.service.ts';
+import { StripeProvider } from '../payments/providers/stripe.provider.ts';
+import { startSession } from './session.ts';
+import {
+    PASSWORD_MAX,
+    PASSWORD_MIN,
+    changePasswordSchema,
+    deleteAccountSchema,
+    forgotPasswordSchema,
+    loginSchema,
+    parseBody,
+    registerSchema,
+    resetPasswordSchema,
+    tokenSchema,
+} from './auth.schema.ts';
 import { verifyGoogleCredential } from './google.verifier.ts';
 import { env } from '../../config/env.ts';
 import { storageService } from '../../shared/storage/storage.service.ts';
@@ -28,6 +44,20 @@ const loginLimits = [
 ];
 const registerLimits = [
     rateLimit({ name: 'register:ip', max: 10, windowSeconds: 60 * 60, key: (r) => r.ip }),
+    requireHuman,
+];
+// "Forgot password" sends e-mail: limited per address too, so it can't be used
+// to flood someone's inbox.
+const forgotLimits = [
+    rateLimit({ name: 'forgot:ip', max: 10, windowSeconds: 60 * 60, key: (r) => r.ip }),
+    rateLimit({ name: 'forgot:email', max: 3, windowSeconds: 60 * 60, key: emailKey }),
+];
+const linkLimits = [rateLimit({ name: 'link:ip', max: 30, windowSeconds: FIFTEEN_MINUTES, key: (r) => r.ip })];
+// Logged-in actions that check the current password: per account, against
+// someone guessing it from an open session.
+const userKey = (request: any) => request.user?.id ?? null;
+const passwordCheckLimits = [
+    rateLimit({ name: 'password-check:user', max: 10, windowSeconds: FIFTEEN_MINUTES, key: userKey }),
 ];
 
 const planSchema = z.object({
@@ -44,6 +74,8 @@ function sessionBody(user: User) {
             name: user.name,
             role: user.role,
             plan: user.plan,
+            emailVerified: user.emailVerifiedAt !== null,
+            hasPassword: user.passwordHash !== null,
             billing: {
                 monthlyUsage: user.monthlyUsage,
                 monthlyLimit: Number.isFinite(limits.monthlyDocuments) ? limits.monthlyDocuments : null,
@@ -59,6 +91,7 @@ function sessionBody(user: User) {
 export async function authRoutes(app: FastifyInstance) {
     const authRepository = new AuthRepository();
     const authService = new AuthService(authRepository);
+    const accountService = new AccountService(new StripeProvider());
 
     // Register
     app.post(
@@ -68,26 +101,27 @@ export async function authRoutes(app: FastifyInstance) {
             schema: {
                 description: 'Register a new user',
                 tags: ['auth'],
+                // Shape only; the rules (and their messages) are in registerSchema.
                 body: {
                     type: 'object',
                     required: ['email', 'password', 'name'],
                     properties: {
-                        email: { type: 'string', format: 'email' },
-                        password: { type: 'string', minLength: 6 },
-                        name: { type: 'string' },
+                        email: { type: 'string', maxLength: 254 },
+                        password: { type: 'string', minLength: PASSWORD_MIN, maxLength: PASSWORD_MAX },
+                        name: { type: 'string', maxLength: 200 },
+                        acceptTerms: { type: 'boolean' },
+                        // Cloudflare Turnstile token; required when Turnstile is configured.
+                        captchaToken: { type: 'string', maxLength: 2048 },
                     },
                 },
             },
         },
         async (request, reply) => {
-            const data = request.body as any;
+            const data = parseBody(registerSchema, request.body);
             const user = await authService.register(data);
-            const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
-            setAuthCookie(reply, token);
-            await notifyWelcome(user);
-            return reply.status(201).send({
-                user: { id: user.id, email: user.email, name: user.name, role: user.role, plan: user.plan },
-            });
+            startSession(app, reply, user);
+            await accountService.sendWelcome(user);
+            return reply.status(201).send(sessionBody(user));
         }
     );
 
@@ -103,18 +137,17 @@ export async function authRoutes(app: FastifyInstance) {
                     type: 'object',
                     required: ['email', 'password'],
                     properties: {
-                        email: { type: 'string', format: 'email' },
-                        password: { type: 'string' },
+                        email: { type: 'string', maxLength: 254 },
+                        password: { type: 'string', maxLength: PASSWORD_MAX },
                     },
                 },
             },
         },
         async (request, reply) => {
-            const data = request.body as any;
+            const data = parseBody(loginSchema, request.body);
             const user = await authService.login(data);
-            await resetRateLimit('login:email', String(data.email).trim().toLowerCase());
-            const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
-            setAuthCookie(reply, token);
+            await resetRateLimit('login:email', data.email);
+            startSession(app, reply, user);
             return sessionBody(user);
         }
     );
@@ -122,6 +155,7 @@ export async function authRoutes(app: FastifyInstance) {
     // Public config the login screen needs before the user is authenticated.
     app.get('/config', async () => ({
         googleClientId: env.GOOGLE_CLIENT_ID || null,
+        turnstileSiteKey: env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY || null : null,
     }));
 
     // Sign in / sign up with Google. The browser gets an ID token from Google
@@ -144,8 +178,7 @@ export async function authRoutes(app: FastifyInstance) {
             const { credential } = request.body as { credential: string };
             const identity = await verifyGoogleCredential(credential);
             const { user, created } = await authService.loginWithGoogle(identity);
-            const token = app.jwt.sign({ id: user.id, email: user.email, role: user.role });
-            setAuthCookie(reply, token);
+            startSession(app, reply, user);
             if (created) await notifyWelcome(user);
             return reply.status(created ? 201 : 200).send(sessionBody(user));
         }
@@ -156,6 +189,83 @@ export async function authRoutes(app: FastifyInstance) {
         clearAuthCookie(reply);
         return reply.status(204).send();
     });
+
+    // Ends every session of the account, this one included.
+    app.post(
+        '/logout-all',
+        { preHandler: [app.authenticate], schema: { description: 'Sign out on every device', tags: ['auth'] } },
+        async (request, reply) => {
+            await accountService.endAllSessions((request as any).user.id);
+            clearAuthCookie(reply);
+            return reply.status(204).send();
+        }
+    );
+
+    // Confirms the e-mail address with the link sent at sign-up. Works without
+    // a session: the link is often opened on another device.
+    app.post(
+        '/verify-email',
+        { preHandler: linkLimits, schema: { description: 'Confirm the e-mail address', tags: ['auth'] } },
+        async (request, reply) => {
+            const { token } = parseBody(tokenSchema, request.body);
+            await accountService.verifyEmail(token);
+            return reply.send({ ok: true });
+        }
+    );
+
+    // Sends a password reset link. Same answer whether the e-mail exists or not.
+    app.post(
+        '/forgot-password',
+        { preHandler: forgotLimits, schema: { description: 'Send a password reset link', tags: ['auth'] } },
+        async (request, reply) => {
+            const { email } = parseBody(forgotPasswordSchema, request.body);
+            await accountService.requestPasswordReset(email);
+            return reply.send({ ok: true });
+        }
+    );
+
+    // Sets a new password with the reset link. Ends every open session; the
+    // person signs in again with the new password.
+    app.post(
+        '/reset-password',
+        { preHandler: linkLimits, schema: { description: 'Set a new password with a reset link', tags: ['auth'] } },
+        async (request, reply) => {
+            const { token, password } = parseBody(resetPasswordSchema, request.body);
+            await accountService.resetPassword(token, password);
+            clearAuthCookie(reply);
+            return reply.send({ ok: true });
+        }
+    );
+
+    // Logged-in password change. Other sessions end; this one gets a new cookie.
+    app.post(
+        '/change-password',
+        {
+            preHandler: [app.authenticate, ...passwordCheckLimits],
+            schema: { description: 'Change the password (asks for the current one)', tags: ['auth'] },
+        },
+        async (request, reply) => {
+            const { currentPassword, newPassword } = parseBody(changePasswordSchema, request.body);
+            const user = await accountService.changePassword((request as any).user.id, currentPassword, newPassword);
+            startSession(app, reply, user);
+            return reply.send({ ok: true });
+        }
+    );
+
+    // Deletes the account and all its data; cancels the subscription at once.
+    app.delete(
+        '/account',
+        {
+            preHandler: [app.authenticate, ...passwordCheckLimits],
+            schema: { description: 'Delete the account and all its data', tags: ['auth'] },
+        },
+        async (request, reply) => {
+            const confirm = parseBody(deleteAccountSchema, request.body);
+            await accountService.deleteAccount((request as any).user.id, confirm);
+            clearAuthCookie(reply);
+            return reply.status(204).send();
+        }
+    );
 
     // Get Me
     app.get(
@@ -178,6 +288,8 @@ export async function authRoutes(app: FastifyInstance) {
                 name: user.name,
                 role: user.role,
                 plan: user.plan,
+                emailVerified: user.emailVerifiedAt !== null,
+                hasPassword: user.passwordHash !== null,
                 stripeCustomerId: user.stripeCustomerId,
                 subscription: user.subscription ? {
                     status: user.subscription.status,

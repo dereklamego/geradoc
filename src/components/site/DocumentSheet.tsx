@@ -24,7 +24,7 @@ export function DocumentSheet({ type, items, plan, onQty, className = "" }: Prop
       aria-label={`${info.title} número ${number}, total ${money(total)}`}
       className={`relative bg-white text-[#15202b] p-6 md:p-9 text-[15px] leading-snug ${className}`}
     >
-      <header className="flex items-start justify-between gap-6 pb-5 border-b border-[#dfe6ea]">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pb-5 border-b border-[#dfe6ea]">
         <div className="flex items-start gap-3">
           {branded && (
             <span className="grid place-items-center w-12 h-12 shrink-0 bg-[#15202b] text-white font-extrabold text-lg">
@@ -39,7 +39,7 @@ export function DocumentSheet({ type, items, plan, onQty, className = "" }: Prop
             <p className="text-[13px] text-[#4b5661]">{COMPANY.phone}</p>
           </div>
         </div>
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <p className="font-extrabold text-xl md:text-2xl uppercase tracking-tight">{info.title}</p>
           <p className="text-[13px] text-[#4b5661] g-num">Nº {number}</p>
           <p className="text-[13px] text-[#4b5661] g-num">26/11/2026</p>

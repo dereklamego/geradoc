@@ -11,6 +11,7 @@ export interface UserPayload {
     id: string;
     email: string;
     role: string;
+    sv?: number;
 }
 
 // Reads the JWT from the httpOnly cookie. Falls back to the Authorization
@@ -40,13 +41,37 @@ export async function authenticate(request: FastifyRequest, reply: FastifyReply)
         return reply.status(401).send({ error: 'Unauthorized', message: 'Invalid or expired token', code: 'UNAUTHORIZED' });
     }
 
+    // The account must still exist, and the session must not have been ended
+    // (password change/reset, "sign out everywhere"): those bump
+    // sessionVersion, and tokens carry the version they were issued with.
+    // Tokens from before "sv" existed count as version 0.
+    const dbUser = await prisma.user.findUnique({ where: { id: payload.id } });
+    if (!dbUser || (payload.sv ?? 0) !== dbUser.sessionVersion) {
+        return reply.status(401).send({ error: 'Unauthorized', message: 'Session ended', code: 'UNAUTHORIZED' });
+    }
+
     (request as any).user = payload as UserPayload;
 
     // Lazy billing sync — billing failures must NOT log the user out
     try {
-        const dbUser = await prisma.user.findUnique({ where: { id: payload.id } });
-        if (dbUser) await syncBilling(dbUser);
+        await syncBilling(dbUser);
     } catch (err) {
         request.log.error({ err }, 'syncBilling failed (non-fatal)');
+    }
+}
+
+// For routes that need a confirmed e-mail address (subscribing to a plan).
+// Runs after `authenticate`.
+export async function requireVerifiedEmail(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const userId = (request as any).user?.id;
+    const user = userId
+        ? await prisma.user.findUnique({ where: { id: userId }, select: { emailVerifiedAt: true } })
+        : null;
+    if (!user?.emailVerifiedAt) {
+        return reply.status(403).send({
+            error: 'Forbidden',
+            message: 'Confirme seu e-mail para assinar um plano. Enviamos o link de confirmação quando você criou a conta.',
+            code: 'EMAIL_NOT_VERIFIED',
+        });
     }
 }

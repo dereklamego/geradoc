@@ -34,7 +34,7 @@ const PLAN_LABEL: Record<string, string> = {
 };
 
 const PLAN_DOCS: Record<string, string> = {
-    FREE: '2 documentos por mês',
+    FREE: '5 documentos por mês',
     PROFISSIONAL: '30 documentos por mês',
     EMPRESARIAL: 'Documentos ilimitados',
 };
@@ -56,6 +56,12 @@ export function formatMoney(amountInCents: number, currency = 'brl'): string {
 
 function formatDate(date: Date): string {
     return date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+function formatDateTime(date: Date): string {
+    return date.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
 }
 
 function escapeHtml(value: string): string {
@@ -133,7 +139,7 @@ function renderHtml(a: LayoutArgs): string {
     <tr><td align="center" style="padding:32px 16px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
         <tr><td style="padding:0 4px 18px;">
-          <span style="font-family:${FONT_DISPLAY};font-size:24px;font-weight:800;letter-spacing:-0.3px;color:${COLOR.navy};">Gera<span style="color:${COLOR.green};">Doc</span></span>
+          <span style="font-family:${FONT_DISPLAY};font-size:24px;font-weight:800;letter-spacing:-0.3px;color:${COLOR.navy};">MestreDocs</span>
         </td></tr>
         <tr><td style="background:${COLOR.card};border:1px solid ${COLOR.border};border-top:4px solid ${accent};border-radius:14px;padding:32px 30px;">
           <h1 style="margin:0 0 16px;font-family:${FONT_DISPLAY};font-size:22px;line-height:1.3;font-weight:800;color:${COLOR.navy};">${escapeHtml(a.title)}</h1>
@@ -171,21 +177,76 @@ function build(subject: string, layout: LayoutArgs): EmailContent {
 // --- Templates -------------------------------------------------------------
 
 // Cadastro: sent once, when the account is created (password or Google).
-export function welcomeEmail(a: { name: string; appUrl: string }): EmailContent {
+// With `verifyUrl` (password sign-up) the button confirms the e-mail address;
+// Google accounts are already confirmed and get the shortcut to the app.
+export function welcomeEmail(a: { name: string; appUrl: string; verifyUrl?: string }): EmailContent {
+    const paragraphs = [
+        'Com o MestreDocs você gera orçamento, ordem de serviço e recibo em PDF em 4 passos: cliente, tipo de documento, serviços e PDF.',
+        'Antes do primeiro documento, vale preencher os dados da sua empresa no perfil — nome, CPF/CNPJ, telefone e endereço saem no cabeçalho de todo PDF.',
+    ];
+    if (a.verifyUrl) {
+        paragraphs.unshift('Falta só confirmar que este e-mail é seu. A confirmação é necessária para assinar um plano.');
+    }
     return build('Bem-vindo ao MestreDocs', {
-        preheader: 'Sua conta está pronta. Gere seu primeiro documento em 4 passos.',
+        preheader: a.verifyUrl
+            ? 'Confirme seu e-mail para concluir o cadastro.'
+            : 'Sua conta está pronta. Gere seu primeiro documento em 4 passos.',
         title: `${firstName(a.name)}, sua conta está pronta`,
-        paragraphs: [
-            'Com o MestreDocs você gera orçamento, ordem de serviço e recibo em PDF em 4 passos: cliente, tipo de documento, serviços e PDF.',
-            'Antes do primeiro documento, vale preencher os dados da sua empresa no perfil — nome, CPF/CNPJ, telefone e endereço saem no cabeçalho de todo PDF.',
-        ],
+        paragraphs,
         rows: [
             { label: 'Plano', value: 'Gratuito' },
             { label: 'Limite', value: PLAN_DOCS.FREE },
             { label: 'PDF', value: "Com marca d'água" },
         ],
-        cta: { label: 'Gerar meu primeiro documento', url: `${a.appUrl}/app/gerador` },
-        footnote: 'O recibo gerado pelo MestreDocs não substitui nota fiscal.',
+        cta: a.verifyUrl
+            ? { label: 'Confirmar meu e-mail', url: a.verifyUrl }
+            : { label: 'Gerar meu primeiro documento', url: `${a.appUrl}/app/gerador` },
+        footnote: a.verifyUrl
+            ? 'O link de confirmação vale por 7 dias. Se você não criou esta conta, ignore este e-mail. O recibo gerado pelo MestreDocs não substitui nota fiscal.'
+            : 'O recibo gerado pelo MestreDocs não substitui nota fiscal.',
+    });
+}
+
+// Esqueci a senha: single-use link, valid for 1 hour.
+export function passwordResetEmail(a: { name: string; resetUrl: string }): EmailContent {
+    return build('Redefinir sua senha do MestreDocs', {
+        preheader: 'Use o link para criar uma nova senha. Ele vale por 1 hora.',
+        title: 'Redefinir sua senha',
+        paragraphs: [
+            `${firstName(a.name)}, recebemos um pedido para redefinir a senha da sua conta no MestreDocs.`,
+            'Clique no botão para criar uma nova senha. O link vale por 1 hora e só pode ser usado uma vez.',
+        ],
+        cta: { label: 'Criar nova senha', url: a.resetUrl },
+        footnote: 'Se não foi você, ignore este e-mail: sua senha continua a mesma.',
+    });
+}
+
+// Senha alterada: after a change (logged in) or a reset by e-mail.
+export function passwordChangedEmail(a: { name: string; appUrl: string; changedAt: Date }): EmailContent {
+    return build('Sua senha do MestreDocs foi alterada', {
+        preheader: 'Se não foi você, redefina a senha agora.',
+        tone: 'danger',
+        title: 'Sua senha foi alterada',
+        paragraphs: [
+            `${firstName(a.name)}, a senha da sua conta no MestreDocs acabou de ser alterada, e as sessões abertas em outros aparelhos foram encerradas.`,
+            'Se foi você, não precisa fazer nada. Se não foi, redefina a senha agora pelo link abaixo.',
+        ],
+        rows: [{ label: 'Alterada em', value: formatDateTime(a.changedAt) }],
+        cta: { label: 'Redefinir minha senha', url: `${a.appUrl}/esqueci-senha` },
+    });
+}
+
+// Conta excluída: the last e-mail, sent after the data is gone.
+export function accountDeletedEmail(a: { name: string; appUrl: string }): EmailContent {
+    return build('Sua conta do MestreDocs foi excluída', {
+        preheader: 'Seus dados foram apagados.',
+        title: 'Sua conta foi excluída',
+        paragraphs: [
+            `${firstName(a.name)}, a sua conta no MestreDocs foi excluída a seu pedido. Apagamos seus dados, clientes, serviços e documentos, e a assinatura, se havia uma, foi cancelada sem novas cobranças.`,
+            'Se quiser voltar, é só criar uma conta nova quando precisar.',
+        ],
+        cta: { label: 'Ir para o MestreDocs', url: a.appUrl },
+        footnote: 'As faturas já pagas continuam registradas no processador de pagamentos (Stripe), por obrigação fiscal.',
     });
 }
 
