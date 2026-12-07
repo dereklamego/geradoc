@@ -11,7 +11,7 @@ const perguntas = [
   },
   {
     title: "Como funciona o limite de documentos?",
-    text: "O limite é mensal e depende do plano: 2 documentos no Gratuito, 30 no Profissional e ilimitado no Empresarial.",
+    text: "O limite é mensal e depende do plano: 5 documentos no Gratuito, 30 no Profissional e ilimitado no Empresarial.",
   },
   {
     title: "O que muda no PDF do plano gratuito?",

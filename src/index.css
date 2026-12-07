@@ -223,8 +223,22 @@
 .site .g-small { font-size: var(--g-small); }
 .site .g-num { font-variant-numeric: tabular-nums; }
 
-/* Botão: retângulo chapado, cantos retos. */
+/* O motivo da página: o canto dobrado do logotipo (a dobra da folha do
+   talão), um chanfro no canto superior direito. --cut é o tamanho do corte.
+   Vale para fotos, palcos, a faixa final e, pequeno, para os botões. */
+.site .g-cut {
+  --cut: clamp(48px, 7vw, 120px);
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+}
+.site .g-cut-sm { --cut: 28px; }
+.site .g-dot {
+  display: inline-block; width: .7em; height: .7em; flex-shrink: 0;
+  clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%);
+}
+
+/* Botão: retângulo chapado com a dobra do canto. */
 .site .g-btn {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 52px; padding: 0 1.5rem;
   font-weight: 800; font-size: 1.0625rem; letter-spacing: -0.01em;

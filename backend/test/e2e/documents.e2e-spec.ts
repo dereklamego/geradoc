@@ -110,11 +110,11 @@ describe('Documents E2E', () => {
         });
 
         it('should return 403 when FREE user reaches the monthly document limit', async () => {
-            // Arrange — FREE allows 2 documents per billing period
+            // Arrange — FREE allows 5 documents per billing period
             vi.mocked(prisma.user.findUnique).mockResolvedValue({
                 id: 'user-e2e-id',
                 plan: 'FREE',
-                monthlyUsage: 2,
+                monthlyUsage: 5,
                 currentPeriodEnd: new Date(Date.now() + 86_400_000),
                 sessionVersion: 0, // the auth middleware checks it against the JWT
             } as any);
