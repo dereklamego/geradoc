@@ -14,7 +14,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     FREE: {
         id: 'FREE',
         label: 'Gratuito',
-        monthlyDocuments: 2,
+        monthlyDocuments: 5,
         customLogo: false,
         watermark: true,
         reports: false,

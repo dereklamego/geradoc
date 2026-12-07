@@ -8,7 +8,7 @@ export interface PlanLimits {
 
 export const PLAN_LIMITS: Record<Plan, PlanLimits> = {
     FREE: {
-        monthlyDocuments: 2,
+        monthlyDocuments: 5,
         customLogo: false,
         watermark: true,
     },

@@ -1,6 +1,5 @@
-import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { useUser } from "@/store/useAppStore";
 import logoMark from "@/assets/logo-mark.svg";
 
 const menu = [
@@ -9,10 +8,10 @@ const menu = [
   { label: "PDF com sua marca", href: "/recursos/modelos" },
   { label: "Histórico e relatórios", href: "/recursos/relatorios" },
   { label: "Planos", href: "/#planos" },
-  { label: "Central de ajuda", href: "/ajuda" },
 ];
 
 const more = [
+  { label: "Central de ajuda", href: "/ajuda" },
   { label: "Tutoriais", href: "/tutoriais" },
   { label: "Para autônomos", href: "/solucoes" },
   { label: "Sobre", href: "/sobre" },
@@ -26,13 +25,14 @@ const legal = [
   { label: "LGPD", href: "/lgpd" },
 ];
 
-// Fotos de bancos abertos usadas no site. Mostram o mundo de quem presta
-// serviço; nenhuma delas é de cliente do MestreDocs.
+// Fotos de acervos abertos usadas no site. Mostram quem presta serviço no
+// Brasil; nenhuma delas é de cliente do MestreDocs.
 const credits = [
-  { what: "Eletricista", by: "MTA Capital Construction Mega Projects", lic: "CC BY 2.0", url: "https://commons.wikimedia.org/w/index.php?curid=74529557" },
-  { what: "Furadeira e martelo", by: "francisco.j.gonzalez", lic: "CC BY 2.0", url: "https://www.flickr.com/photos/54752966@N06/9755145365" },
-  { what: "Encanador", by: "Tomwsulcer", lic: "CC0", url: "https://commons.wikimedia.org/w/index.php?curid=24565327" },
-  { what: "Azulejista", by: "Lahoucine Boukhanchouch", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Tiler.jpg" },
+  { what: "Eletricista instalando luminária", by: "Ministério do Desenvolvimento Social", lic: "CC BY-SA 2.0", url: "https://commons.wikimedia.org/w/index.php?curid=67148844" },
+  { what: "Trabalhador de uniforme laranja", by: "Ministério do Desenvolvimento Social", lic: "CC BY-SA 2.0", url: "https://commons.wikimedia.org/w/index.php?curid=67148828" },
+  { what: "Operário no elevador da obra", by: "Zé Carlos Barretta", lic: "CC BY 2.0", url: "https://commons.wikimedia.org/wiki/File:By_Carlos_Barretta_stk_002093_(11174432855).jpg" },
+  { what: "Operário na fachada", by: "Zé Carlos Barretta", lic: "CC BY 2.0", url: "https://commons.wikimedia.org/wiki/File:By_Carlos_Barretta_stk_002091_(11174502134).jpg" },
+  { what: "Eletricista em Araxá", by: "Andrevruas", lic: "CC BY 3.0", url: "https://commons.wikimedia.org/w/index.php?curid=8040125" },
 ];
 
 function To({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
@@ -41,64 +41,55 @@ function To({ href, className, children }: { href: string; className?: string; c
 }
 
 export function Footer() {
-  const nameRef = useRef<HTMLDivElement>(null);
-  const photoRef = useRef<HTMLElement>(null);
-  const { scrollYProgress: photoProgress } = useScroll({ target: photoRef, offset: ["start end", "end end"] });
-  const photoScale = useTransform(photoProgress, [0, 1], [1.28, 1.12]);
-  const { scrollYProgress } = useScroll({ target: nameRef, offset: ["start end", "end end"] });
-  const scale = useTransform(scrollYProgress, [0, 1], [0.93, 1]);
+  const user = useUser();
 
   return (
-    <footer className="site text-[var(--g-navy)]">
-      <div className="grid md:grid-cols-2 md:min-h-[100svh]">
-        <figure ref={photoRef} className="relative max-md:h-[50svh] overflow-hidden">
-          <motion.img
-            style={{ scale: photoScale }}
-            src="/img/oficio/azulejista.jpg"
-            alt="Azulejista assentando piso com argamassa"
-            loading="lazy"
-            width={1600}
-            height={1067}
-            className="absolute inset-0 w-full h-full object-cover object-[40%_50%] origin-[40%_60%]"
-          />
-        </figure>
+    <footer className="site bg-[var(--g-navy)] text-white on-dark">
+      <div className="g-wrap pt-16 md:pt-20 pb-8">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-x-6 gap-y-10">
+          <div className="col-span-2 md:col-span-4">
+            <Link to="/" className="inline-flex items-center gap-2.5 font-extrabold text-2xl tracking-tight" aria-label="MestreDocs, página inicial">
+              <img src={logoMark} alt="" className="w-10 h-10 bg-white p-1" />
+              MestreDocs
+            </Link>
+            <p className="mt-5 max-w-[34ch] text-white/85">
+              Orçamento, ordem de serviço e recibo em PDF para quem vive de serviço.
+            </p>
+            <Link to={user ? "/app" : "/register"} className="g-btn g-btn--green mt-6">
+              {user ? "Abrir o app" : "Criar conta grátis"}
+            </Link>
+          </div>
 
-        <div className="bg-[var(--g-paper)] g-wrap md:pl-[clamp(32px,6vw,96px)] pt-12 md:pt-20 pb-8 flex flex-col">
-          <Link to="/" className="flex items-center gap-2 font-extrabold text-xl tracking-tight" aria-label="MestreDocs, página inicial">
-            <img src={logoMark} alt="" className="w-8 h-8" />
-            MestreDocs
-          </Link>
-
-          <nav aria-label="Rodapé" className="mt-8">
-            <ul className="group/menu space-y-1 md:space-y-2">
+          <nav aria-label="Produto" className="md:col-start-6 md:col-span-3">
+            <h2 className="text-[15px] font-extrabold tracking-normal">Produto</h2>
+            <ul className="mt-4 space-y-2.5 text-[15px] text-white/85">
               {menu.map((m) => (
-                <li key={m.href}>
-                  <To
-                    href={m.href}
-                    className="inline-block font-extrabold tracking-[-0.03em] leading-[1.1] text-[8vw] md:text-[clamp(26px,2.6vw,44px)] transition duration-200 group-hover/menu:text-[var(--g-soft)] hover:!text-[var(--g-navy)] hover:translate-x-3 focus-visible:translate-x-3"
-                  >
-                    {m.label}
-                  </To>
-                </li>
+                <li key={m.href}><To href={m.href} className="g-link">{m.label}</To></li>
               ))}
             </ul>
           </nav>
-
-          <div className="mt-14 grid grid-cols-2 gap-6 g-small">
-            <ul className="space-y-1.5">
+          <nav aria-label="Ajuda" className="md:col-span-2">
+            <h2 className="text-[15px] font-extrabold tracking-normal">Ajuda</h2>
+            <ul className="mt-4 space-y-2.5 text-[15px] text-white/85">
               {more.map((m) => (
                 <li key={m.href}><To href={m.href} className="g-link">{m.label}</To></li>
               ))}
             </ul>
-            <ul className="space-y-1.5">
+          </nav>
+          <nav aria-label="Legal" className="md:col-span-2">
+            <h2 className="text-[15px] font-extrabold tracking-normal">Legal</h2>
+            <ul className="mt-4 space-y-2.5 text-[15px] text-white/85">
               {legal.map((m) => (
                 <li key={m.href}><To href={m.href} className="g-link">{m.label}</To></li>
               ))}
             </ul>
-          </div>
+          </nav>
+        </div>
 
-          <p className="mt-auto pt-12 text-[13px] text-[var(--g-soft)] leading-relaxed">
-            © {new Date().getFullYear()} MestreDocs. O recibo gerado não substitui nota fiscal. Fotos:{" "}
+        <div className="mt-16 pt-8 bg-[var(--g-navy)] text-[13px] text-white/70 leading-relaxed space-y-2">
+          <p>© {new Date().getFullYear()} MestreDocs. O recibo gerado não substitui nota fiscal.</p>
+          <p>
+            Fotos:{" "}
             {credits.map((c, i) => (
               <span key={c.url}>
                 <a href={c.url} className="underline underline-offset-2" target="_blank" rel="noreferrer">{c.what}</a>, {c.by}, {c.lic}
@@ -107,19 +98,6 @@ export function Footer() {
             ))}
           </p>
         </div>
-      </div>
-
-      <div ref={nameRef} className="bg-[var(--g-navy)] text-[var(--g-paper)] overflow-hidden g-wrap pt-16 pb-4">
-        <p className="relative z-10 text-white font-medium max-w-[30ch] g-lead">
-          Seu próximo orçamento pode sair daqui a dois minutos.
-        </p>
-        <motion.p
-          aria-hidden
-          style={{ scale }}
-          className="origin-bottom-left font-extrabold whitespace-nowrap text-[22.4vw] leading-[0.8] tracking-[-0.055em] -ml-[0.04em] mt-6"
-        >
-          MestreDocs
-        </motion.p>
       </div>
     </footer>
   );

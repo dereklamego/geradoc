@@ -34,7 +34,7 @@ const PLAN_LABEL: Record<string, string> = {
 };
 
 const PLAN_DOCS: Record<string, string> = {
-    FREE: '2 documentos por mês',
+    FREE: '5 documentos por mês',
     PROFISSIONAL: '30 documentos por mês',
     EMPRESARIAL: 'Documentos ilimitados',
 };

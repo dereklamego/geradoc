@@ -138,7 +138,7 @@ const Subscription = () => {
       period: null,
       icon: null,
       features: [
-        "2 documentos por mês",
+        "5 documentos por mês",
         "Marca d'água MestreDocs",
       ],
       current: choiceFor("FREE") === "current",

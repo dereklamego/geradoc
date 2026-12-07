@@ -106,7 +106,7 @@ export const handlers = [
 
         if (user?.plan === 'free' && currentUsage >= 2) {
             return new HttpResponse(
-                JSON.stringify({ message: 'Limite do plano atingido (máx. 2 documentos/mês). Assine o Pro para gerar mais documentos.' }),
+                JSON.stringify({ message: 'Limite do plano atingido (máx. 5 documentos/mês). Assine o Pro para gerar mais documentos.' }),
                 { status: 403, headers: { 'Content-Type': 'application/json' } }
             );
         }
